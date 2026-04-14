@@ -31,9 +31,18 @@ export default function AuthScreen() {
     );
   }
 
+  React.useEffect(() => {
+    if (user && !authLoading) {
+      router.replace('/(tabs)/dashboard');
+    }
+  }, [user, authLoading]);
+
   if (user) {
-    router.replace('/(tabs)/dashboard');
-    return null;
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </View>
+    );
   }
 
   const handleSubmit = async () => {
