@@ -1,80 +1,57 @@
-# KREATOR - PRD (Product Requirements Document)
+# KREATOR v2.0 - PRD
 
 ## Visão Geral
-KREATOR é um ecossistema powered by IA para produtividade e marketing de Personal Trainers modernos. Funciona como um "Diretor de Criação" que organiza a voz do PT em roteiros de alta conversão.
+KREATOR é um ecossistema IA para Personal Trainers. Diretor de Criação que organiza a voz do PT em roteiros de alta conversão.
 
-## Stack Tecnológica
-- **Frontend**: React Native (Expo SDK 54) com expo-router
-- **Backend**: FastAPI (Python) com MongoDB
-- **IA**: GPT 5.2 (OpenAI) via Emergent LLM Key
-- **Auth**: JWT com bcrypt
+## Stack
+- Frontend: React Native (Expo SDK 54) + expo-router
+- Backend: FastAPI + MongoDB
+- IA: GPT 5.2 via Emergent LLM Key
+- Auth: JWT + bcrypt
 
-## Funcionalidades MVP
+## Design v2.0
+- Paleta: Branco (#FFFFFF) + Verde (#10B981)
+- Cards com border-radius 16px e sombras suaves
+- Tipografia premium (Inter/SF Pro feel)
+- Layout mobile-first
 
-### 1. Autenticação
-- Login/Registro com email e senha
-- JWT tokens com Bearer auth
-- Admin seed automático
+## Funcionalidades
 
-### 2. Dashboard Principal
-- Saudação personalizada
-- Indicador de semana do ciclo de vendas (1-4)
-- Toggle de Venda (ON/OFF)
-- Grid de estatísticas (Roteiros, Publicados, Hoje)
-- Ações rápidas (Novo Roteiro, Calendário, Métricas)
-- Roteiros recentes
+### Core
+- Auth: Login/Registro JWT
+- Dashboard: Stats, toggle de venda, ações rápidas, ciclo semanal (1-4)
+- 7 Pilares IA: Técnico, Engraçado, Motivacional, Tutorial, Correção, Venda/CTA, Prova Social
 
-### 3. Geração de Roteiros IA (7 Pilares)
-- **Técnico**: Biomecânica e fisiologia
-- **Engraçado**: Memes e situações de academia
-- **Motivacional**: Disciplina e mindset
-- **Tutorial**: Passo a passo de exercícios
-- **Correção**: Certo vs Errado
-- **Venda/CTA**: Calls to action diretos
-- **Prova Social**: Depoimentos e resultados
+### v2.0 - Novidades
+- **3 Inspirações IA**: Ao abrir pilar, mostra 3 temas nunca repetidos
+- **Anti-repetição**: Histórico de temas por usuário
+- **Date Picker no Status**: Ao marcar "Gravado", abre calendário para escolher data de publicação
+- **Sugestão de Horário**: IA sugere melhor horário baseado no dia da semana
+- **Check-in de Métricas**: Ao publicar, modal para registrar views/likes/comments/saves/DMs/vendas
+- **Modal de Exclusão**: Confirmação visual com ícone e descrição
+- **Calendário Visual**: Bolinhas coloridas, fins de semana verdes, datas festivas com ícones, bloqueio de passado
+- **Alerta 3+ Roteiros**: Aviso quando dia já tem muitos itens
+- **Botão Alterar Data**: Reagendar a qualquer momento
+- **Badge de Agendamento**: "📅 Agendado para DD/MM às HH:mm"
 
-### 4. Toggle de Venda
-- ON: Roteiros com hooks e CTAs de venda
-- OFF: Apenas conteúdo de valor
-
-### 5. Calendário Inteligente
-- Vista mensal com navegação
+### Calendário Inteligente
 - Cores: Azul (Planejado), Amarelo (Gravado), Laranja (Editado), Verde (Publicado)
-- Adicionar/editar/excluir itens
-- Avançar status
+- Fins de semana com fundo verde claro
+- Datas festivas: Ano Novo, Carnaval, Dia das Mães, Black Friday, Natal, etc.
+- Bloqueio de dias passados
 
-### 6. Checklist de Gravação
-- Iluminação, Áudio, Enquadramento, Lente, Cenário
-- Marcação interativa com strike-through
-
-### 7. Dashboard de Métricas
-- Taxa de Execução e Publicação
+### Métricas
+- Taxa Execução/Publicação
 - Funil de Produção visual
 - Pilares mais usados
-- Grid de engajamento (Views, Curtidas, Comentários, Salvos, DMs, Vendas)
+- Engajamento: Views, Curtidas, Comentários, Salvos, DMs, Vendas
 
-### 8. Perfil do Usuário
-- Edição de nome, especialidade, meta mensal, Instagram
-- Guia do Ciclo de Vendas 4 Semanas
-- Referência dos 7 Pilares
-
-## Tema Visual
-- **Background**: #050805 (preto)
-- **Primary**: #39FF14 (verde neon)
-- **Surface**: #0C120C
-- **Border**: #1E2D1E
-- **Fonte**: System (mobile), style tático-minimalista
-
-## Coleções MongoDB
-- `users`: Contas de usuário
-- `scripts`: Roteiros gerados
-- `calendar_items`: Itens do calendário
-- `metrics`: Métricas de engajamento
-
-## Endpoints API
-- Auth: `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`
-- Profile: `/api/profile`, `/api/profile/sales-toggle`
-- Scripts: `/api/scripts/generate`, `/api/scripts`, `/api/scripts/:id`
-- Calendar: `/api/calendar`, `/api/calendar/:id`
-- Metrics: `/api/metrics`, `/api/metrics/summary`
-- Dashboard: `/api/dashboard`
+## API Endpoints
+- Auth: /api/auth/register, /api/auth/login, /api/auth/logout, /api/auth/me
+- Profile: /api/profile, /api/profile/sales-toggle
+- Inspirations: /api/inspirations/{pillar} ← NEW
+- Scripts: /api/scripts/generate, /api/scripts, /api/scripts/:id, /api/scripts/:id/status, /api/scripts/:id/schedule, /api/scripts/:id/checklist
+- Calendar: /api/calendar, /api/calendar/day-counts, /api/calendar/:id
+- Metrics: /api/metrics, /api/metrics/summary
+- Dashboard: /api/dashboard
+- Best Time: /api/best-time ← NEW

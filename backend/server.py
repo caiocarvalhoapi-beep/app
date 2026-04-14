@@ -557,6 +557,7 @@ async def get_dashboard(request: Request):
 # ===== BEST TIME =====
 @api_router.get("/best-time")
 async def get_best_time(request: Request, date: Optional[str] = None):
+    await get_current_user(request)
     if date:
         try:
             dt = datetime.strptime(date, "%Y-%m-%d")
