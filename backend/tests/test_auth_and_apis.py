@@ -266,3 +266,111 @@ class TestProfile:
         data = response.json()
         assert "sales_mode" in data
         assert isinstance(data["sales_mode"], bool)
+
+
+class TestNewFeatures:
+    """Tests for v2.0 new features: inspirations, best-time, day-counts"""
+
+    def test_get_inspirations_tecnico(self, api_client, base_url, admin_token):
+        """Test inspirations endpoint for tecnico pillar"""
+        response = api_client.get(
+            f"{base_url}/api/inspirations/tecnico",
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+        assert response.status_code == 200, f"Inspirations failed: {response.text}"
+        
+        data = response.json()
+        assert "inspirations" in data
+        assert "pillar" in data
+        assert isinstance(data["inspirations"], list)
+        assert len(data["inspirations"]) == 3, "Should return exactly 3 inspirations"
+        assert data["pillar"] == "tecnico"
+        for insp in data["inspirations"]:
+            assert isinstance(insp, str)
+            assert len(insp) > 10, "Inspiration text should be meaningful"
+
+    def test_get_inspirations_all_pillars(self, api_client, base_url, admin_token):
+        """Test inspirations for all 7 pillars"""
+        pillars = ["tecnico", "engracado", "motivacional", "tutorial", "correcao", "venda", "prova_social"]
+        for pillar in pillars:
+            response = api_client.get(
+                f"{base_url}/api/inspirations/{pillar}",
+                headers={"Authorization": f"Bearer {admin_token}"}
+            )
+            assert response.status_code == 200, f"Inspirations failed for {pillar}: {response.text}"
+            data = response.json()
+            assert len(data["inspirations"]) == 3, f"Should return 3 inspirations for {pillar}"
+
+    def test_get_best_time_weekday(self, api_client, base_url, admin_token):
+        """Test best time endpoint for weekday"""
+        response = api_client.get(
+            f"{base_url}/api/best-time?date=2026-04-20",
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+        assert response.status_code == 200, f"Best time failed: {response.text}"
+        
+        data = response.json()
+        assert "suggested_time" in data
+        assert "all_times" in data
+        assert "weekday" in data
+        assert isinstance(data["all_times"], list)
+        assert len(data["all_times"]) == 4, "Should return 4 time options"
+        assert data["suggested_time"] in data["all_times"]
+        # Monday (weekday=0) should have weekday times
+        assert "18:00" in data["all_times"]
+
+    def test_get_best_time_saturday(self, api_client, base_url, admin_token):
+        """Test best time endpoint for Saturday"""
+        response = api_client.get(
+            f"{base_url}/api/best-time?date=2026-04-18",
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+        assert response.status_code == 200, f"Best time failed: {response.text}"
+        
+        data = response.json()
+        assert data["weekday"] == 5, "April 18, 2026 is Saturday (weekday=5)"
+        assert "09:00" in data["all_times"], "Saturday should have 09:00"
+        assert "19:00" in data["all_times"], "Saturday should have 19:00"
+
+    def test_get_best_time_sunday(self, api_client, base_url, admin_token):
+        """Test best time endpoint for Sunday"""
+        response = api_client.get(
+            f"{base_url}/api/best-time?date=2026-04-19",
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+        assert response.status_code == 200, f"Best time failed: {response.text}"
+        
+        data = response.json()
+        assert data["weekday"] == 6, "April 19, 2026 is Sunday (weekday=6)"
+        assert "10:00" in data["all_times"], "Sunday should have 10:00"
+        assert "20:00" in data["all_times"], "Sunday should have 20:00"
+
+    def test_get_day_counts(self, api_client, base_url, admin_token):
+        """Test calendar day counts endpoint"""
+        response = api_client.get(
+            f"{base_url}/api/calendar/day-counts?month=2026-04",
+            headers={"Authorization": f"Bearer {admin_token}"}
+        )
+        assert response.status_code == 200, f"Day counts failed: {response.text}"
+        
+        data = response.json()
+        assert isinstance(data, dict), "Day counts should be a dictionary"
+        # Verify structure: keys are dates, values are counts
+        for date_key, count in data.items():
+            assert isinstance(count, int), f"Count for {date_key} should be integer"
+            assert count >= 0, f"Count for {date_key} should be non-negative"
+
+    def test_inspirations_without_auth(self, api_client, base_url):
+        """Test inspirations without authentication"""
+        response = api_client.get(f"{base_url}/api/inspirations/tecnico")
+        assert response.status_code == 401, "Should return 401 without auth"
+
+    def test_best_time_without_auth(self, api_client, base_url):
+        """Test best time without authentication"""
+        response = api_client.get(f"{base_url}/api/best-time")
+        assert response.status_code == 401, "Should return 401 without auth"
+
+    def test_day_counts_without_auth(self, api_client, base_url):
+        """Test day counts without authentication"""
+        response = api_client.get(f"{base_url}/api/calendar/day-counts")
+        assert response.status_code == 401, "Should return 401 without auth"

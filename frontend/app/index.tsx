@@ -1,15 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
-  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Dimensions,
-} from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../src/context/AuthContext';
 import { COLORS } from '../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 export default function AuthScreen() {
   const [isLogin, setIsLogin] = useState(true);
@@ -22,155 +17,60 @@ export default function AuthScreen() {
   const { user, login, register, loading: authLoading } = useAuth();
   const router = useRouter();
 
-  // ALL hooks MUST be called before any return
   useEffect(() => {
-    if (user && !authLoading) {
-      router.replace('/(tabs)/dashboard');
-    }
+    if (user && !authLoading) router.replace('/(tabs)/dashboard');
   }, [user, authLoading]);
 
   const handleSubmit = async () => {
     setError('');
-    if (!email || !password || (!isLogin && !name)) {
-      setError('Preencha todos os campos');
-      return;
-    }
+    if (!email || !password || (!isLogin && !name)) { setError('Preencha todos os campos'); return; }
     setLoading(true);
     try {
-      if (isLogin) {
-        await login(email, password);
-      } else {
-        await register(name, email, password);
-      }
+      if (isLogin) await login(email, password);
+      else await register(name, email, password);
       router.replace('/(tabs)/dashboard');
-    } catch (e: any) {
-      setError(e.message || 'Erro ao processar');
-    } finally {
-      setLoading(false);
-    }
+    } catch (e: any) { setError(e.message || 'Erro ao processar'); }
+    finally { setLoading(false); }
   };
 
-  // Conditional returns AFTER all hooks
   if (authLoading || user) {
-    return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-        <Text style={styles.loadingText}>Carregando...</Text>
-      </View>
-    );
+    return (<View style={[styles.container, styles.centered]}><ActivityIndicator size="large" color={COLORS.primary} /></View>);
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.flex}
-      >
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          {/* Logo Area */}
           <View style={styles.logoArea}>
-            <View style={styles.logoContainer}>
-              <Ionicons name="flash" size={40} color={COLORS.primary} />
-            </View>
+            <View style={styles.logoIcon}><Ionicons name="flash" size={32} color={COLORS.white} /></View>
             <Text style={styles.brandName}>KREATOR</Text>
-            <Text style={styles.brandTagline}>Seu Diretor de Criação com IA</Text>
+            <Text style={styles.brandTag}>Seu Diretor de Criação com IA</Text>
           </View>
-
-          {/* Form Card */}
-          <View style={styles.formCard}>
-            <Text style={styles.formTitle}>
-              {isLogin ? 'ENTRAR' : 'CRIAR CONTA'}
-            </Text>
-
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{isLogin ? 'Bem-vindo de volta' : 'Criar sua conta'}</Text>
+            <Text style={styles.cardSub}>{isLogin ? 'Entre para continuar criando' : 'Comece a criar conteúdo agora'}</Text>
             {!isLogin && (
-              <View style={styles.inputContainer}>
-                <Ionicons name="person-outline" size={20} color={COLORS.textMuted} style={styles.inputIcon} />
-                <TextInput
-                  testID="register-name-input"
-                  style={styles.input}
-                  placeholder="Seu nome"
-                  placeholderTextColor={COLORS.textMuted}
-                  value={name}
-                  onChangeText={setName}
-                  autoCapitalize="words"
-                />
+              <View style={styles.inputWrap}>
+                <Ionicons name="person-outline" size={18} color={COLORS.textLight} style={styles.inputIcon} />
+                <TextInput testID="register-name-input" style={styles.input} placeholder="Seu nome" placeholderTextColor={COLORS.textLight} value={name} onChangeText={setName} autoCapitalize="words" />
               </View>
             )}
-
-            <View style={styles.inputContainer}>
-              <Ionicons name="mail-outline" size={20} color={COLORS.textMuted} style={styles.inputIcon} />
-              <TextInput
-                testID="auth-email-input"
-                style={styles.input}
-                placeholder="Email"
-                placeholderTextColor={COLORS.textMuted}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
+            <View style={styles.inputWrap}>
+              <Ionicons name="mail-outline" size={18} color={COLORS.textLight} style={styles.inputIcon} />
+              <TextInput testID="auth-email-input" style={styles.input} placeholder="Email" placeholderTextColor={COLORS.textLight} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
             </View>
-
-            <View style={styles.inputContainer}>
-              <Ionicons name="lock-closed-outline" size={20} color={COLORS.textMuted} style={styles.inputIcon} />
-              <TextInput
-                testID="auth-password-input"
-                style={[styles.input, styles.passwordInput]}
-                placeholder="Senha"
-                placeholderTextColor={COLORS.textMuted}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-              />
-              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeBtn}>
-                <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={20} color={COLORS.textMuted} />
-              </TouchableOpacity>
+            <View style={styles.inputWrap}>
+              <Ionicons name="lock-closed-outline" size={18} color={COLORS.textLight} style={styles.inputIcon} />
+              <TextInput testID="auth-password-input" style={[styles.input, { paddingRight: 44 }]} placeholder="Senha" placeholderTextColor={COLORS.textLight} value={password} onChangeText={setPassword} secureTextEntry={!showPassword} />
+              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeBtn}><Ionicons name={showPassword ? 'eye-off' : 'eye'} size={18} color={COLORS.textLight} /></TouchableOpacity>
             </View>
-
-            {error ? (
-              <View style={styles.errorContainer}>
-                <Ionicons name="alert-circle" size={16} color={COLORS.error} />
-                <Text testID="auth-error" style={styles.errorText}>{error}</Text>
-              </View>
-            ) : null}
-
-            <TouchableOpacity
-              testID="auth-submit-button"
-              style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
-              onPress={handleSubmit}
-              disabled={loading}
-              activeOpacity={0.8}
-            >
-              {loading ? (
-                <ActivityIndicator color={COLORS.black} />
-              ) : (
-                <Text style={styles.submitBtnText}>
-                  {isLogin ? 'ENTRAR' : 'CRIAR CONTA'}
-                </Text>
-              )}
+            {error ? (<View style={styles.errorRow}><Ionicons name="alert-circle" size={14} color={COLORS.error} /><Text testID="auth-error" style={styles.errorText}>{error}</Text></View>) : null}
+            <TouchableOpacity testID="auth-submit-button" style={[styles.submitBtn, loading && { opacity: 0.6 }]} onPress={handleSubmit} disabled={loading} activeOpacity={0.85}>
+              {loading ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.submitText}>{isLogin ? 'Entrar' : 'Criar Conta'}</Text>}
             </TouchableOpacity>
-
-            <TouchableOpacity
-              testID="auth-toggle-button"
-              style={styles.toggleBtn}
-              onPress={() => { setIsLogin(!isLogin); setError(''); }}
-            >
-              <Text style={styles.toggleText}>
-                {isLogin ? 'Não tem conta? ' : 'Já tem conta? '}
-                <Text style={styles.toggleTextAccent}>
-                  {isLogin ? 'Cadastre-se' : 'Entrar'}
-                </Text>
-              </Text>
+            <TouchableOpacity testID="auth-toggle-button" style={styles.toggleBtn} onPress={() => { setIsLogin(!isLogin); setError(''); }}>
+              <Text style={styles.toggleText}>{isLogin ? 'Não tem conta? ' : 'Já tem conta? '}<Text style={styles.toggleAccent}>{isLogin ? 'Cadastre-se' : 'Entrar'}</Text></Text>
             </TouchableOpacity>
-          </View>
-
-          {/* Pillar badges */}
-          <View style={styles.badgesRow}>
-            {['Técnico', 'Tutorial', 'Motivacional'].map((p) => (
-              <View key={p} style={styles.badge}>
-                <Text style={styles.badgeText}>{p}</Text>
-              </View>
-            ))}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -180,57 +80,24 @@ export default function AuthScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  flex: { flex: 1 },
-  centered: { alignItems: 'center', justifyContent: 'center' },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   scrollContent: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 40 },
-  loadingText: { color: COLORS.textMuted, marginTop: 12, fontSize: 14 },
-  logoArea: { alignItems: 'center', marginBottom: 36 },
-  logoContainer: {
-    width: 72, height: 72, borderRadius: 16,
-    backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.primary,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 16,
-  },
-  brandName: {
-    fontSize: 36, fontWeight: '900', color: COLORS.primary,
-    letterSpacing: 6, textTransform: 'uppercase',
-  },
-  brandTagline: { fontSize: 14, color: COLORS.textMuted, marginTop: 4 },
-  formCard: {
-    backgroundColor: COLORS.surface, borderRadius: 8,
-    borderWidth: 1, borderColor: COLORS.border, padding: 24,
-  },
-  formTitle: {
-    fontSize: 18, fontWeight: '700', color: COLORS.textMain,
-    letterSpacing: 2, textTransform: 'uppercase', marginBottom: 20, textAlign: 'center',
-  },
-  inputContainer: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: COLORS.background, borderRadius: 6,
-    borderWidth: 1, borderColor: COLORS.border,
-    marginBottom: 14, paddingHorizontal: 12,
-  },
+  logoArea: { alignItems: 'center', marginBottom: 32 },
+  logoIcon: { width: 60, height: 60, borderRadius: 16, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 12, shadowColor: COLORS.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 },
+  brandName: { fontSize: 28, fontWeight: '800', color: COLORS.textMain, letterSpacing: 4 },
+  brandTag: { fontSize: 14, color: COLORS.textMuted, marginTop: 4 },
+  card: { backgroundColor: COLORS.white, borderRadius: 16, padding: 24, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 12, elevation: 3 },
+  cardTitle: { fontSize: 22, fontWeight: '700', color: COLORS.textMain, marginBottom: 4 },
+  cardSub: { fontSize: 14, color: COLORS.textMuted, marginBottom: 24 },
+  inputWrap: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.background, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, marginBottom: 12, paddingHorizontal: 14 },
   inputIcon: { marginRight: 10 },
   input: { flex: 1, color: COLORS.textMain, fontSize: 15, paddingVertical: 14 },
-  passwordInput: { paddingRight: 40 },
-  eyeBtn: { position: 'absolute', right: 12, padding: 4 },
-  errorContainer: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 6 },
+  eyeBtn: { position: 'absolute', right: 14, padding: 4 },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12, backgroundColor: COLORS.errorLight, padding: 10, borderRadius: 8 },
   errorText: { color: COLORS.error, fontSize: 13 },
-  submitBtn: {
-    backgroundColor: COLORS.primary, borderRadius: 6,
-    paddingVertical: 16, alignItems: 'center', marginTop: 4,
-  },
-  submitBtnDisabled: { opacity: 0.6 },
-  submitBtnText: {
-    color: COLORS.black, fontSize: 16, fontWeight: '800',
-    letterSpacing: 2, textTransform: 'uppercase',
-  },
+  submitBtn: { backgroundColor: COLORS.primary, borderRadius: 12, paddingVertical: 16, alignItems: 'center', marginTop: 8, shadowColor: COLORS.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6, elevation: 4 },
+  submitText: { color: COLORS.white, fontSize: 16, fontWeight: '700' },
   toggleBtn: { marginTop: 18, alignItems: 'center' },
   toggleText: { color: COLORS.textMuted, fontSize: 14 },
-  toggleTextAccent: { color: COLORS.primary, fontWeight: '700' },
-  badgesRow: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 24 },
-  badge: {
-    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 4,
-    borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface,
-  },
-  badgeText: { color: COLORS.textMuted, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 },
+  toggleAccent: { color: COLORS.primary, fontWeight: '700' },
 });

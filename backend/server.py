@@ -12,31 +12,26 @@ import os
 import logging
 import bcrypt
 import jwt
-import secrets
 import uuid
+import random
 from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 
-# MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
-
-# JWT config
 JWT_ALGORITHM = "HS256"
 
 def get_jwt_secret():
     return os.environ["JWT_SECRET"]
 
-# Password helpers
 def hash_password(password: str) -> str:
-    salt = bcrypt.gensalt()
-    return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 def verify_password(plain: str, hashed: str) -> bool:
     return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
@@ -90,17 +85,17 @@ class ScriptGenerateInput(BaseModel):
 
 class CalendarItemInput(BaseModel):
     title: str
-    date: str  # YYYY-MM-DD
+    date: str
+    time: Optional[str] = ""
     pillar: str
-    status: str = "planejado"  # planejado, gravado, editado, publicado
+    status: str = "planejado"
+    script_id: Optional[str] = None
 
 class CalendarItemUpdate(BaseModel):
     status: Optional[str] = None
     title: Optional[str] = None
-
-class ChecklistItemInput(BaseModel):
-    script_id: str
-    items: List[dict]
+    date: Optional[str] = None
+    time: Optional[str] = None
 
 class MetricInput(BaseModel):
     script_id: str
@@ -117,7 +112,11 @@ class ProfileUpdate(BaseModel):
     monthly_goal: Optional[str] = None
     instagram_handle: Optional[str] = None
 
-# ===== AUTH ROUTES =====
+class ScheduleInput(BaseModel):
+    date: str
+    time: str
+
+# ===== AUTH =====
 @api_router.post("/auth/register")
 async def register(input: RegisterInput, response: Response):
     email = input.email.lower().strip()
@@ -126,22 +125,15 @@ async def register(input: RegisterInput, response: Response):
         raise HTTPException(status_code=400, detail="Email já cadastrado")
     hashed = hash_password(input.password)
     user_doc = {
-        "email": email,
-        "password_hash": hashed,
-        "name": input.name,
-        "role": "user",
-        "specialty": "",
-        "monthly_goal": "",
-        "instagram_handle": "",
-        "sales_mode": False,
-        "created_at": datetime.now(timezone.utc)
+        "email": email, "password_hash": hashed, "name": input.name,
+        "role": "user", "specialty": "", "monthly_goal": "",
+        "instagram_handle": "", "sales_mode": False,
+        "used_topics": [], "created_at": datetime.now(timezone.utc)
     }
     result = await db.users.insert_one(user_doc)
     user_id = str(result.inserted_id)
     access_token = create_access_token(user_id, email)
-    refresh_token = create_refresh_token(user_id)
     response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=86400, path="/")
-    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
     return {"id": user_id, "email": email, "name": input.name, "role": "user", "token": access_token}
 
 @api_router.post("/auth/login")
@@ -154,22 +146,17 @@ async def login(input: LoginInput, response: Response):
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
     user_id = str(user["_id"])
     access_token = create_access_token(user_id, email)
-    refresh_token = create_refresh_token(user_id)
     response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=86400, path="/")
-    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
     return {
         "id": user_id, "email": email, "name": user.get("name", ""),
         "role": user.get("role", "user"), "token": access_token,
-        "specialty": user.get("specialty", ""),
-        "monthly_goal": user.get("monthly_goal", ""),
-        "instagram_handle": user.get("instagram_handle", ""),
-        "sales_mode": user.get("sales_mode", False)
+        "specialty": user.get("specialty", ""), "monthly_goal": user.get("monthly_goal", ""),
+        "instagram_handle": user.get("instagram_handle", ""), "sales_mode": user.get("sales_mode", False)
     }
 
 @api_router.get("/auth/me")
 async def get_me(request: Request):
-    user = await get_current_user(request)
-    return user
+    return await get_current_user(request)
 
 @api_router.post("/auth/logout")
 async def logout(response: Response):
@@ -195,25 +182,124 @@ async def toggle_sales_mode(request: Request):
     await db.users.update_one({"_id": ObjectId(user["_id"])}, {"$set": {"sales_mode": not current}})
     return {"sales_mode": not current}
 
+# ===== INSPIRATIONS (Anti-repetition) =====
+INSPIRATION_POOL = {
+    "tecnico": [
+        "Por que o agachamento profundo é mais seguro do que você pensa",
+        "A ciência por trás da hipertrofia: volume vs intensidade",
+        "Como a respiração afeta sua força no supino",
+        "O mito do overtraining: quando treinar mais é melhor",
+        "Biomecânica do deadlift: proteja sua lombar",
+        "Dormir mal destrói seus ganhos? A ciência responde",
+        "Periodização ondulatória: o segredo dos atletas",
+        "Por que alongar antes do treino pode te enfraquecer",
+        "A verdade sobre treino em jejum para hipertrofia",
+        "Como o estresse mental afeta sua recuperação muscular",
+    ],
+    "engracado": [
+        "Tipos de pessoas no vestiário da academia",
+        "Quando o PT fala 'só mais uma série' pela 5ª vez",
+        "A evolução do iniciante: mês 1 vs mês 6",
+        "Coisas que todo mundo faz na academia mas ninguém admite",
+        "O cara que ocupa 3 equipamentos ao mesmo tempo",
+        "Leg day: expectativa vs realidade",
+        "Quando seu aluno diz que comeu 'certinho' no fim de semana",
+        "A playlist do treino acabou e agora toca funk no fone",
+        "5 desculpas criativas pra faltar no treino",
+        "O selfie pós-treino que levou 47 tentativas",
+    ],
+    "motivacional": [
+        "Disciplina > Motivação: por que consistência vence talento",
+        "Você não precisa de um novo programa, precisa de consistência",
+        "A dor do arrependimento é pior que a dor do treino",
+        "Seu futuro eu agradece cada treino de hoje",
+        "Transformação começa quando as desculpas acabam",
+        "Por que os primeiros 30 dias são os mais difíceis",
+        "O treino mais difícil é o que você quase não foi",
+        "Resultados que ninguém vê constroem o corpo que todos admiram",
+        "Mindset de campeão: como pensar como atleta",
+        "A rotina vencedora: acorde, treine, repita",
+    ],
+    "tutorial": [
+        "Agachamento perfeito em 5 passos simples",
+        "Como fazer flexão corretamente (99% erra isso)",
+        "Treino de costas completo com halteres em casa",
+        "Guia definitivo de aquecimento pré-treino (5 minutos)",
+        "Rosca direta: 3 variações para bíceps maiores",
+        "Como usar o foam roller para recuperação muscular",
+        "Treino de glúteos: 4 exercícios que realmente funcionam",
+        "Desenvolvimento de ombros: técnica perfeita",
+        "Prancha abdominal: progressão do básico ao avançado",
+        "Alongamento pós-treino: rotina de 10 minutos",
+    ],
+    "correcao": [
+        "Leg press: o erro que destrói seus joelhos",
+        "Supino: por que seu ombro dói (e como corrigir)",
+        "Extensora: certo vs errado para proteger a patela",
+        "Remada curvada: a posição que causa hérnia de disco",
+        "Agachamento: joelho pode passar da ponta do pé?",
+        "Cadeira abdutora: o erro que todo mundo comete",
+        "Elevação lateral: por que menos peso = mais resultado",
+        "Stiff: a diferença entre alongar e machucar",
+        "Rosca concentrada: o erro que anula o exercício",
+        "Prancha: 3 erros que causam dor lombar",
+    ],
+    "venda": [
+        "Últimas 3 vagas para consultoria online este mês",
+        "Desafio 30 dias: transforme seu corpo com acompanhamento",
+        "Por que 93% das pessoas desistem sozinhas (mas com PT não)",
+        "Plano personalizado vs treino genérico: a diferença nos resultados",
+        "Oferta especial: avaliação gratuita esta semana",
+        "Depoimento de aluno + CTA para consultoria",
+        "Seu treino não funciona? Veja o que um plano profissional muda",
+        "Black Friday fitness: oferta limitada de 24h",
+        "3 meses que mudaram a vida da Maria (caso real + CTA)",
+        "Invista em você: consultoria com preço acessível",
+    ],
+    "prova_social": [
+        "Como João perdeu 15kg em 4 meses (história real)",
+        "Antes e depois: a transformação que virou viral",
+        "Depoimento em vídeo de aluno satisfeito",
+        "De sedentário a maratonista: a jornada de Ana",
+        "5 resultados reais dos meus alunos este mês",
+        "O aluno que não acreditava e hoje inspira outros",
+        "Mãe de 3 filhos: como ela encontrou tempo para treinar",
+        "Resultado de 90 dias com acompanhamento online",
+        "A história de superação que me motivou como PT",
+        "Compilado de feedbacks dos alunos no WhatsApp",
+    ],
+}
+
+@api_router.get("/inspirations/{pillar}")
+async def get_inspirations(pillar: str, request: Request):
+    user = await get_current_user(request)
+    pillar_key = pillar.lower().replace("/", "_").replace(" ", "_")
+    pool = INSPIRATION_POOL.get(pillar_key, INSPIRATION_POOL.get("tecnico", []))
+    # Get used topics for anti-repetition
+    used = await db.used_topics.find({"user_id": user["_id"], "pillar": pillar_key}).to_list(100)
+    used_topics = [u["topic"] for u in used]
+    available = [t for t in pool if t not in used_topics]
+    if len(available) < 3:
+        # Reset if pool exhausted
+        await db.used_topics.delete_many({"user_id": user["_id"], "pillar": pillar_key})
+        available = pool
+    selected = random.sample(available, min(3, len(available)))
+    return {"inspirations": selected, "pillar": pillar_key}
+
 # ===== AI SCRIPT GENERATION =====
 PILLAR_PROMPTS = {
-    "tecnico": "Você é um especialista em biomecânica e fisiologia do exercício. Crie um roteiro técnico que explique conceitos complexos de forma simples e acessível. O conteúdo deve posicionar o PT como autoridade.",
-    "engracado": "Você é um criador de conteúdo fitness com humor. Crie um roteiro engraçado sobre situações comuns de academia que conectem o público ao PT de forma humana e relatable.",
-    "motivacional": "Você é um coach motivacional fitness. Crie um roteiro motivacional focado em disciplina, consistência e mindset de transformação. O conteúdo deve reter a audiência.",
-    "tutorial": "Você é um instrutor de exercícios detalhista. Crie um roteiro tutorial passo a passo para execução correta de exercícios. O conteúdo deve ser prático e útil.",
-    "correcao": "Você é um especialista em correção de exercícios. Crie um roteiro no formato 'Certo vs Errado' que mostre erros comuns e como corrigi-los para segurança e resultados.",
-    "venda": "Você é um especialista em marketing fitness. Crie um roteiro com CTA direto para vender o serviço do PT. Inclua gatilhos de urgência e escassez.",
-    "prova_social": "Você é um contador de histórias de transformação. Crie um roteiro baseado em depoimentos e resultados de alunos. O conteúdo deve gerar confiança."
+    "tecnico": "Você é um especialista em biomecânica e fisiologia. Crie um roteiro técnico que explique conceitos complexos de forma simples. Posicione o PT como autoridade.",
+    "engracado": "Você é um criador de conteúdo fitness com humor. Crie um roteiro engraçado sobre situações de academia que conectem o público de forma humana.",
+    "motivacional": "Você é um coach motivacional fitness. Crie um roteiro motivacional focado em disciplina, consistência e mindset de transformação.",
+    "tutorial": "Você é um instrutor detalhista. Crie um roteiro tutorial passo a passo para execução correta de exercícios. Prático e útil.",
+    "correcao": "Você é especialista em correção. Crie roteiro 'Certo vs Errado' mostrando erros comuns e como corrigi-los.",
+    "venda": "Você é especialista em marketing fitness. Crie roteiro com CTA direto para vender o serviço do PT. Urgência e escassez.",
+    "prova_social": "Você é contador de histórias de transformação. Crie roteiro baseado em depoimentos e resultados de alunos."
 }
 
 PILLAR_NAMES = {
-    "tecnico": "Técnico",
-    "engracado": "Engraçado",
-    "motivacional": "Motivacional",
-    "tutorial": "Tutorial",
-    "correcao": "Correção",
-    "venda": "Venda/CTA",
-    "prova_social": "Prova Social"
+    "tecnico": "Técnico", "engracado": "Engraçado", "motivacional": "Motivacional",
+    "tutorial": "Tutorial", "correcao": "Correção", "venda": "Venda/CTA", "prova_social": "Prova Social"
 }
 
 @api_router.post("/scripts/generate")
@@ -221,26 +307,15 @@ async def generate_script(input: ScriptGenerateInput, request: Request):
     user = await get_current_user(request)
     pillar_key = input.pillar.lower().replace("/", "_").replace(" ", "_")
     system_prompt = PILLAR_PROMPTS.get(pillar_key, PILLAR_PROMPTS["tecnico"])
-
     sales_instruction = ""
     if input.sales_mode:
-        sales_instruction = f"\n\nIMPORTANTE: Inclua um CTA de venda integrado ao conteúdo. Meta mensal: {input.weekly_goal or 'consultoria online'}. Adicione hook de venda, texto de fechamento para DM/link/produto."
+        sales_instruction = f"\n\nINCLUA CTA de venda. Meta: {input.weekly_goal or 'consultoria online'}. Hook de venda + fechamento para DM/link."
     else:
-        sales_instruction = "\n\nIMPORTANTE: Foque APENAS em conteúdo de valor. NÃO inclua nenhuma menção a vendas."
+        sales_instruction = "\n\nFoque APENAS em conteúdo de valor. SEM menção a vendas."
 
-    user_text = f"""Crie um roteiro completo para Reels/Stories do Instagram para um Personal Trainer.
-
-Tema/Tópico: {input.topic or 'tema livre dentro do pilar'}
-
-O roteiro deve incluir:
-1. HOOK (Gancho dos 3 segundos) - Visual e Verbal
-2. DESENVOLVIMENTO - Conteúdo principal (3-5 pontos)
-3. FECHAMENTO - Finalização impactante
-4. LEGENDA OTIMIZADA - Com keywords fitness, hashtags segmentadas
-5. DICAS DE GRAVAÇÃO - Iluminação, enquadramento, áudio
-{sales_instruction}
-
-Formato a resposta de forma clara com cada seção separada."""
+    user_text = f"""Roteiro para Reels/Stories do Instagram para Personal Trainer.
+Tema: {input.topic or 'tema livre'}
+Inclua: 1) HOOK (3 segundos) 2) DESENVOLVIMENTO (3-5 pontos) 3) FECHAMENTO 4) LEGENDA com hashtags 5) DICAS DE GRAVAÇÃO{sales_instruction}"""
 
     try:
         chat = LlmChat(
@@ -248,8 +323,10 @@ Formato a resposta de forma clara com cada seção separada."""
             session_id=f"kreator-{user['_id']}-{uuid.uuid4().hex[:8]}",
             system_message=system_prompt
         ).with_model("openai", "gpt-5.2")
-
         response_text = await chat.send_message(UserMessage(text=user_text))
+        # Track used topic for anti-repetition
+        if input.topic:
+            await db.used_topics.insert_one({"user_id": user["_id"], "pillar": pillar_key, "topic": input.topic})
 
         script_doc = {
             "user_id": user["_id"],
@@ -259,13 +336,9 @@ Formato a resposta de forma clara com cada seção separada."""
             "sales_mode": input.sales_mode,
             "content": response_text,
             "status": "planejado",
-            "checklist": {
-                "iluminacao": False,
-                "audio": False,
-                "enquadramento": False,
-                "lente": False,
-                "cenario": False
-            },
+            "scheduled_date": None,
+            "scheduled_time": None,
+            "checklist": {"iluminacao": False, "audio": False, "enquadramento": False, "lente": False, "cenario": False},
             "created_at": datetime.now(timezone.utc).isoformat()
         }
         result = await db.scripts.insert_one(script_doc)
@@ -279,10 +352,7 @@ Formato a resposta de forma clara com cada seção separada."""
 @api_router.get("/scripts")
 async def get_scripts(request: Request):
     user = await get_current_user(request)
-    scripts = await db.scripts.find(
-        {"user_id": user["_id"]},
-        {"user_id": 0}
-    ).sort("created_at", -1).to_list(100)
+    scripts = await db.scripts.find({"user_id": user["_id"]}, {"user_id": 0}).sort("created_at", -1).to_list(100)
     for s in scripts:
         s["_id"] = str(s["_id"])
     return scripts
@@ -301,21 +371,56 @@ async def update_script_status(script_id: str, request: Request):
     user = await get_current_user(request)
     body = await request.json()
     new_status = body.get("status", "planejado")
+    update_fields = {"status": new_status}
+    # If scheduling, save date/time and create calendar item
+    if body.get("scheduled_date"):
+        update_fields["scheduled_date"] = body["scheduled_date"]
+        update_fields["scheduled_time"] = body.get("scheduled_time", "18:00")
+        # Auto-create calendar item
+        script = await db.scripts.find_one({"_id": ObjectId(script_id)}, {"user_id": 0})
+        if script:
+            await db.calendar_items.insert_one({
+                "user_id": user["_id"],
+                "title": f"{script.get('pillar_name', '')} - {script.get('topic', '')}",
+                "date": body["scheduled_date"],
+                "time": body.get("scheduled_time", "18:00"),
+                "pillar": script.get("pillar", ""),
+                "status": new_status,
+                "script_id": script_id,
+                "created_at": datetime.now(timezone.utc).isoformat()
+            })
+    await db.scripts.update_one({"_id": ObjectId(script_id), "user_id": user["_id"]}, {"$set": update_fields})
+    return {"status": new_status, "scheduled_date": update_fields.get("scheduled_date"), "scheduled_time": update_fields.get("scheduled_time")}
+
+@api_router.put("/scripts/{script_id}/schedule")
+async def reschedule_script(script_id: str, input: ScheduleInput, request: Request):
+    user = await get_current_user(request)
     await db.scripts.update_one(
         {"_id": ObjectId(script_id), "user_id": user["_id"]},
-        {"$set": {"status": new_status}}
+        {"$set": {"scheduled_date": input.date, "scheduled_time": input.time}}
     )
-    return {"status": new_status}
+    # Update or create calendar item
+    existing = await db.calendar_items.find_one({"script_id": script_id, "user_id": user["_id"]})
+    if existing:
+        await db.calendar_items.update_one({"_id": existing["_id"]}, {"$set": {"date": input.date, "time": input.time}})
+    else:
+        script = await db.scripts.find_one({"_id": ObjectId(script_id)}, {"user_id": 0})
+        if script:
+            await db.calendar_items.insert_one({
+                "user_id": user["_id"],
+                "title": f"{script.get('pillar_name', '')} - {script.get('topic', '')}",
+                "date": input.date, "time": input.time,
+                "pillar": script.get("pillar", ""), "status": script.get("status", "gravado"),
+                "script_id": script_id, "created_at": datetime.now(timezone.utc).isoformat()
+            })
+    return {"scheduled_date": input.date, "scheduled_time": input.time}
 
 @api_router.put("/scripts/{script_id}/checklist")
 async def update_checklist(script_id: str, request: Request):
     user = await get_current_user(request)
     body = await request.json()
     checklist = body.get("checklist", {})
-    await db.scripts.update_one(
-        {"_id": ObjectId(script_id), "user_id": user["_id"]},
-        {"$set": {"checklist": checklist}}
-    )
+    await db.scripts.update_one({"_id": ObjectId(script_id), "user_id": user["_id"]}, {"$set": {"checklist": checklist}})
     return {"checklist": checklist}
 
 @api_router.delete("/scripts/{script_id}")
@@ -324,6 +429,8 @@ async def delete_script(script_id: str, request: Request):
     result = await db.scripts.delete_one({"_id": ObjectId(script_id), "user_id": user["_id"]})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Roteiro não encontrado")
+    # Also remove linked calendar items
+    await db.calendar_items.delete_many({"script_id": script_id, "user_id": user["_id"]})
     return {"message": "Roteiro excluído"}
 
 # ===== CALENDAR =====
@@ -331,12 +438,9 @@ async def delete_script(script_id: str, request: Request):
 async def create_calendar_item(input: CalendarItemInput, request: Request):
     user = await get_current_user(request)
     item = {
-        "user_id": user["_id"],
-        "title": input.title,
-        "date": input.date,
-        "pillar": input.pillar,
-        "status": input.status,
-        "created_at": datetime.now(timezone.utc).isoformat()
+        "user_id": user["_id"], "title": input.title, "date": input.date,
+        "time": input.time or "", "pillar": input.pillar, "status": input.status,
+        "script_id": input.script_id, "created_at": datetime.now(timezone.utc).isoformat()
     }
     result = await db.calendar_items.insert_one(item)
     item["_id"] = str(result.inserted_id)
@@ -354,15 +458,25 @@ async def get_calendar_items(request: Request, month: Optional[str] = None):
         i["_id"] = str(i["_id"])
     return items
 
+@api_router.get("/calendar/day-counts")
+async def get_day_counts(request: Request, month: Optional[str] = None):
+    user = await get_current_user(request)
+    query = {"user_id": user["_id"]}
+    if month:
+        query["date"] = {"$regex": f"^{month}"}
+    items = await db.calendar_items.find(query, {"date": 1}).to_list(500)
+    counts: dict = {}
+    for i in items:
+        d = i.get("date", "")
+        counts[d] = counts.get(d, 0) + 1
+    return counts
+
 @api_router.put("/calendar/{item_id}")
 async def update_calendar_item(item_id: str, input: CalendarItemUpdate, request: Request):
     user = await get_current_user(request)
     update_data = {k: v for k, v in input.dict().items() if v is not None}
     if update_data:
-        await db.calendar_items.update_one(
-            {"_id": ObjectId(item_id), "user_id": user["_id"]},
-            {"$set": update_data}
-        )
+        await db.calendar_items.update_one({"_id": ObjectId(item_id), "user_id": user["_id"]}, {"$set": update_data})
     item = await db.calendar_items.find_one({"_id": ObjectId(item_id)}, {"user_id": 0})
     if item:
         item["_id"] = str(item["_id"])
@@ -381,14 +495,9 @@ async def delete_calendar_item(item_id: str, request: Request):
 async def create_metric(input: MetricInput, request: Request):
     user = await get_current_user(request)
     metric = {
-        "user_id": user["_id"],
-        "script_id": input.script_id,
-        "views": input.views,
-        "likes": input.likes,
-        "comments": input.comments,
-        "saves": input.saves,
-        "dms": input.dms,
-        "sales": input.sales,
+        "user_id": user["_id"], "script_id": input.script_id,
+        "views": input.views, "likes": input.likes, "comments": input.comments,
+        "saves": input.saves, "dms": input.dms, "sales": input.sales,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     result = await db.metrics.insert_one(metric)
@@ -396,128 +505,92 @@ async def create_metric(input: MetricInput, request: Request):
     metric.pop("user_id", None)
     return metric
 
-@api_router.get("/metrics")
-async def get_metrics(request: Request):
-    user = await get_current_user(request)
-    metrics = await db.metrics.find({"user_id": user["_id"]}, {"user_id": 0}).sort("created_at", -1).to_list(100)
-    for m in metrics:
-        m["_id"] = str(m["_id"])
-    return metrics
-
 @api_router.get("/metrics/summary")
 async def get_metrics_summary(request: Request):
     user = await get_current_user(request)
-    # Count scripts by status
     total_scripts = await db.scripts.count_documents({"user_id": user["_id"]})
     published = await db.scripts.count_documents({"user_id": user["_id"], "status": "publicado"})
     recorded = await db.scripts.count_documents({"user_id": user["_id"], "status": "gravado"})
     edited = await db.scripts.count_documents({"user_id": user["_id"], "status": "editado"})
     planned = await db.scripts.count_documents({"user_id": user["_id"], "status": "planejado"})
-
-    # Count by pillar
     pillar_counts = {}
-    for pillar_key in PILLAR_NAMES:
-        count = await db.scripts.count_documents({"user_id": user["_id"], "pillar": pillar_key})
-        if count > 0:
-            pillar_counts[PILLAR_NAMES[pillar_key]] = count
-
-    # Aggregate metrics
+    for pk in PILLAR_NAMES:
+        c = await db.scripts.count_documents({"user_id": user["_id"], "pillar": pk})
+        if c > 0:
+            pillar_counts[PILLAR_NAMES[pk]] = c
     pipeline = [
         {"$match": {"user_id": user["_id"]}},
-        {"$group": {
-            "_id": None,
-            "total_views": {"$sum": "$views"},
-            "total_likes": {"$sum": "$likes"},
-            "total_comments": {"$sum": "$comments"},
-            "total_saves": {"$sum": "$saves"},
-            "total_dms": {"$sum": "$dms"},
-            "total_sales": {"$sum": "$sales"}
-        }}
+        {"$group": {"_id": None, "total_views": {"$sum": "$views"}, "total_likes": {"$sum": "$likes"},
+                    "total_comments": {"$sum": "$comments"}, "total_saves": {"$sum": "$saves"},
+                    "total_dms": {"$sum": "$dms"}, "total_sales": {"$sum": "$sales"}}}
     ]
-    agg_result = await db.metrics.aggregate(pipeline).to_list(1)
-    engagement = agg_result[0] if agg_result else {
-        "total_views": 0, "total_likes": 0, "total_comments": 0,
-        "total_saves": 0, "total_dms": 0, "total_sales": 0
-    }
+    agg = await db.metrics.aggregate(pipeline).to_list(1)
+    engagement = agg[0] if agg else {"total_views": 0, "total_likes": 0, "total_comments": 0, "total_saves": 0, "total_dms": 0, "total_sales": 0}
     engagement.pop("_id", None)
-
     exec_rate = round((recorded + edited + published) / total_scripts * 100, 1) if total_scripts > 0 else 0
     pub_rate = round(published / total_scripts * 100, 1) if total_scripts > 0 else 0
+    return {"total_scripts": total_scripts, "by_status": {"planejado": planned, "gravado": recorded, "editado": edited, "publicado": published},
+            "execution_rate": exec_rate, "publication_rate": pub_rate, "pillar_counts": pillar_counts, "engagement": engagement}
 
-    return {
-        "total_scripts": total_scripts,
-        "by_status": {"planejado": planned, "gravado": recorded, "editado": edited, "publicado": published},
-        "execution_rate": exec_rate,
-        "publication_rate": pub_rate,
-        "pillar_counts": pillar_counts,
-        "engagement": engagement
-    }
-
-# ===== DASHBOARD STATS =====
+# ===== DASHBOARD =====
 @api_router.get("/dashboard")
 async def get_dashboard(request: Request):
     user = await get_current_user(request)
     total_scripts = await db.scripts.count_documents({"user_id": user["_id"]})
     published = await db.scripts.count_documents({"user_id": user["_id"], "status": "publicado"})
-    recent_scripts = await db.scripts.find(
-        {"user_id": user["_id"]}, {"user_id": 0, "content": 0}
-    ).sort("created_at", -1).limit(5).to_list(5)
+    recorded = await db.scripts.count_documents({"user_id": user["_id"], "status": "gravado"})
+    recent_scripts = await db.scripts.find({"user_id": user["_id"]}, {"user_id": 0, "content": 0}).sort("created_at", -1).limit(5).to_list(5)
     for s in recent_scripts:
         s["_id"] = str(s["_id"])
-
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     today_items = await db.calendar_items.count_documents({"user_id": user["_id"], "date": today})
-
-    # Get current week number (1-4) for sales funnel
     day_of_month = datetime.now(timezone.utc).day
     current_week = min((day_of_month - 1) // 7 + 1, 4)
-
-    week_labels = {
-        1: "Autoridade + Conexão",
-        2: "Valor + Confiança",
-        3: "Desejo + Urgência",
-        4: "Conversão"
-    }
-
+    week_labels = {1: "Autoridade + Conexão", 2: "Valor + Confiança", 3: "Desejo + Urgência", 4: "Conversão"}
     return {
-        "total_scripts": total_scripts,
-        "published": published,
-        "today_items": today_items,
-        "recent_scripts": recent_scripts,
-        "sales_mode": user.get("sales_mode", False),
-        "current_week": current_week,
-        "week_label": week_labels.get(current_week, ""),
-        "user_name": user.get("name", "")
+        "total_scripts": total_scripts, "published": published, "recorded": recorded,
+        "today_items": today_items, "recent_scripts": recent_scripts,
+        "sales_mode": user.get("sales_mode", False), "current_week": current_week,
+        "week_label": week_labels.get(current_week, ""), "user_name": user.get("name", "")
     }
 
-# Include router
+# ===== BEST TIME =====
+@api_router.get("/best-time")
+async def get_best_time(request: Request, date: Optional[str] = None):
+    if date:
+        try:
+            dt = datetime.strptime(date, "%Y-%m-%d")
+            weekday = dt.weekday()
+        except ValueError:
+            weekday = datetime.now().weekday()
+    else:
+        weekday = datetime.now().weekday()
+    if weekday == 5:
+        times = ["09:00", "11:00", "16:00", "19:00"]
+    elif weekday == 6:
+        times = ["10:00", "14:00", "17:00", "20:00"]
+    else:
+        times = ["06:00", "12:00", "18:00", "20:00"]
+    suggested = times[2] if len(times) > 2 else times[0]
+    return {"suggested_time": suggested, "all_times": times, "weekday": weekday}
+
 app.include_router(api_router)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
+app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 @app.on_event("startup")
 async def startup():
     await db.users.create_index("email", unique=True)
-    # Seed admin
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@kreator.com")
     admin_password = os.environ.get("ADMIN_PASSWORD", "kreator2024")
     existing = await db.users.find_one({"email": admin_email})
     if not existing:
-        hashed = hash_password(admin_password)
         await db.users.insert_one({
-            "email": admin_email, "password_hash": hashed,
-            "name": "Admin KREATOR", "role": "admin",
-            "specialty": "", "monthly_goal": "", "instagram_handle": "",
-            "sales_mode": False, "created_at": datetime.now(timezone.utc)
+            "email": admin_email, "password_hash": hash_password(admin_password),
+            "name": "Admin KREATOR", "role": "admin", "specialty": "", "monthly_goal": "",
+            "instagram_handle": "", "sales_mode": False, "used_topics": [],
+            "created_at": datetime.now(timezone.utc)
         })
         logger.info(f"Admin criado: {admin_email}")
 

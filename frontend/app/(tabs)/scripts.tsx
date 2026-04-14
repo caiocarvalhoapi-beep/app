@@ -1,8 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import {
-  View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput,
-  ActivityIndicator, RefreshControl, Modal, Alert
-} from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, RefreshControl, Modal, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,185 +13,96 @@ export default function ScriptsScreen() {
   const [scripts, setScripts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [showGenerator, setShowGenerator] = useState(false);
-  const [selectedPillar, setSelectedPillar] = useState('');
+  const [showGen, setShowGen] = useState(false);
+  const [selPillar, setSelPillar] = useState('');
   const [topic, setTopic] = useState('');
   const [salesMode, setSalesMode] = useState(false);
   const [weeklyGoal, setWeeklyGoal] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [inspirations, setInspirations] = useState<string[]>([]);
+  const [loadingInspo, setLoadingInspo] = useState(false);
 
-  const loadScripts = async () => {
+  const load = async () => {
     if (!user?.token) return;
-    try {
-      const data = await api.getScripts(user.token);
-      setScripts(data);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+    try { setScripts(await api.getScripts(user.token)); } catch (e) { console.error(e); }
+    finally { setLoading(false); setRefreshing(false); }
+  };
+  useFocusEffect(useCallback(() => { load(); }, [user?.token]));
+
+  const openGen = async (key: string) => {
+    setSelPillar(key); setSalesMode(user?.sales_mode || false); setTopic(''); setShowGen(true);
+    setLoadingInspo(true);
+    try { const r = await api.getInspirations(key, user?.token || ''); setInspirations(r.inspirations || []); }
+    catch { setInspirations([]); } finally { setLoadingInspo(false); }
   };
 
-  useFocusEffect(useCallback(() => { loadScripts(); }, [user?.token]));
-
-  const handleGenerate = async () => {
-    if (!selectedPillar || !user?.token) return;
+  const handleGen = async () => {
+    if (!selPillar || !user?.token) return;
     setGenerating(true);
     try {
-      const result = await api.generateScript({
-        pillar: selectedPillar,
-        topic,
-        sales_mode: salesMode,
-        weekly_goal: weeklyGoal,
-      }, user.token);
-      setShowGenerator(false);
-      setSelectedPillar('');
-      setTopic('');
-      router.push({ pathname: '/script-detail', params: { id: result._id } });
-    } catch (e: any) {
-      Alert.alert('Erro', e.message || 'Erro ao gerar roteiro');
-    } finally {
-      setGenerating(false);
-    }
+      const r = await api.generateScript({ pillar: selPillar, topic, sales_mode: salesMode, weekly_goal: weeklyGoal }, user.token);
+      setShowGen(false); setSelPillar(''); setTopic('');
+      router.push({ pathname: '/script-detail', params: { id: r._id } });
+    } catch (e: any) { Alert.alert('Erro', e.message); } finally { setGenerating(false); }
   };
 
-  const openGenerator = (pillarKey: string) => {
-    setSelectedPillar(pillarKey);
-    setSalesMode(user?.sales_mode || false);
-    setShowGenerator(true);
-  };
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return (<SafeAreaView style={st.container}><View style={st.centered}><ActivityIndicator size="large" color={COLORS.primary} /></View></SafeAreaView>);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadScripts(); }} tintColor={COLORS.primary} />}
-        contentContainerStyle={styles.scrollContent}
-      >
-        <Text style={styles.pageTitle}>ROTEIROS</Text>
-        <Text style={styles.pageSubtitle}>Escolha um pilar para gerar</Text>
-
-        {/* 7 Pillars Grid */}
-        <View style={styles.pillarsGrid}>
-          {PILLARS.map((p) => (
-            <TouchableOpacity
-              testID={`pillar-${p.key}`}
-              key={p.key}
-              style={styles.pillarCard}
-              onPress={() => openGenerator(p.key)}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.pillarIconWrap, { backgroundColor: p.color + '18' }]}>
-                <Ionicons name={p.icon as any} size={24} color={p.color} />
-              </View>
-              <Text style={styles.pillarName}>{p.name}</Text>
-              <Text style={styles.pillarDesc} numberOfLines={2}>{p.description}</Text>
+    <SafeAreaView style={st.container}>
+      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={COLORS.primary} />} contentContainerStyle={st.scroll}>
+        <Text style={st.title}>Roteiros</Text>
+        <Text style={st.sub}>Escolha um pilar para criar</Text>
+        <View style={st.pillarsGrid}>
+          {PILLARS.map(p => (
+            <TouchableOpacity testID={`pillar-${p.key}`} key={p.key} style={st.pillarCard} onPress={() => openGen(p.key)} activeOpacity={0.7}>
+              <View style={[st.pillarEmoji, { backgroundColor: p.color + '12' }]}><Text style={{ fontSize: 22 }}>{p.emoji}</Text></View>
+              <Text style={st.pillarName}>{p.name}</Text>
+              <Text style={st.pillarDesc} numberOfLines={1}>{p.description}</Text>
             </TouchableOpacity>
           ))}
         </View>
-
-        {/* Scripts List */}
-        {scripts.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>MEUS ROTEIROS</Text>
-            {scripts.map((s) => (
-              <TouchableOpacity
-                testID={`script-item-${s._id}`}
-                key={s._id}
-                style={styles.scriptRow}
-                onPress={() => router.push({ pathname: '/script-detail', params: { id: s._id } })}
-              >
-                <View style={[styles.statusDot, { backgroundColor: STATUS_COLORS[s.status] || COLORS.textMuted }]} />
-                <View style={styles.scriptInfo}>
-                  <Text style={styles.scriptPillar}>{s.pillar_name}</Text>
-                  <Text style={styles.scriptTopic} numberOfLines={1}>{s.topic}</Text>
-                </View>
-                <View style={styles.statusBadge}>
-                  <Text style={[styles.statusText, { color: STATUS_COLORS[s.status] }]}>
-                    {STATUS_LABELS[s.status] || s.status}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
-              </TouchableOpacity>
-            ))}
-          </>
-        )}
+        {scripts.length > 0 && (<><Text style={st.section}>Meus Roteiros</Text>
+          {scripts.map(sc => (
+            <TouchableOpacity testID={`script-${sc._id}`} key={sc._id} style={st.row} onPress={() => router.push({ pathname: '/script-detail', params: { id: sc._id } })}>
+              <View style={[st.dot, { backgroundColor: STATUS_COLORS[sc.status] }]} />
+              <View style={{ flex: 1 }}><Text style={st.rowPillar}>{sc.pillar_name}</Text><Text style={st.rowTopic} numberOfLines={1}>{sc.topic}</Text></View>
+              {sc.scheduled_date && <Text style={st.schedBadge}>📅 {sc.scheduled_date.slice(5)}{sc.scheduled_time ? ` ${sc.scheduled_time}` : ''}</Text>}
+              <View style={[st.statusPill, { backgroundColor: (STATUS_COLORS[sc.status] || COLORS.textLight) + '15' }]}><Text style={[st.statusPillText, { color: STATUS_COLORS[sc.status] }]}>{STATUS_LABELS[sc.status]}</Text></View>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.textLight} />
+            </TouchableOpacity>
+          ))}
+        </>)}
       </ScrollView>
 
-      {/* Generator Modal */}
-      <Modal visible={showGenerator} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>GERAR ROTEIRO</Text>
-              <TouchableOpacity testID="close-generator" onPress={() => setShowGenerator(false)}>
-                <Ionicons name="close" size={24} color={COLORS.textMain} />
-              </TouchableOpacity>
+      <Modal visible={showGen} animationType="slide" transparent>
+        <View style={st.modalOv}>
+          <View style={st.modalC}>
+            <View style={st.modalH}><Text style={st.modalT}>Gerar Roteiro</Text><TouchableOpacity testID="close-gen" onPress={() => setShowGen(false)}><Ionicons name="close" size={24} color={COLORS.textMuted} /></TouchableOpacity></View>
+            <View style={[st.pillarBadgeLg, { backgroundColor: (PILLARS.find(p=>p.key===selPillar)?.color || COLORS.primary) + '12' }]}>
+              <Text style={{ fontSize: 20 }}>{PILLARS.find(p=>p.key===selPillar)?.emoji}</Text><Text style={[st.pillarBadgeText, { color: PILLARS.find(p=>p.key===selPillar)?.color }]}>{PILLARS.find(p=>p.key===selPillar)?.name}</Text>
             </View>
 
-            <Text style={styles.modalLabel}>Pilar: {PILLARS.find(p => p.key === selectedPillar)?.name}</Text>
+            <Text style={st.fieldLabel}>Inspirações</Text>
+            {loadingInspo ? <ActivityIndicator size="small" color={COLORS.primary} style={{ marginBottom: 12 }} /> :
+              <View style={st.inspoList}>{inspirations.map((ins, i) => (
+                <TouchableOpacity key={i} testID={`inspo-${i}`} style={st.inspoChip} onPress={() => setTopic(ins)}>
+                  <Ionicons name="sparkles" size={14} color={COLORS.primary} /><Text style={st.inspoText} numberOfLines={2}>{ins}</Text>
+                </TouchableOpacity>
+              ))}</View>
+            }
 
-            <Text style={styles.fieldLabel}>Tema/Tópico (opcional)</Text>
-            <TextInput
-              testID="script-topic-input"
-              style={styles.modalInput}
-              placeholder="Ex: Agachamento correto, Treino em casa..."
-              placeholderTextColor={COLORS.textMuted}
-              value={topic}
-              onChangeText={setTopic}
-            />
-
-            <View style={styles.toggleRow}>
-              <Text style={styles.fieldLabel}>Modo Venda</Text>
-              <TouchableOpacity
-                testID="generator-sales-toggle"
-                style={[styles.toggleBtn, salesMode && styles.toggleBtnActive]}
-                onPress={() => setSalesMode(!salesMode)}
-              >
-                <Text style={[styles.toggleBtnText, salesMode && styles.toggleBtnTextActive]}>
-                  {salesMode ? 'ON' : 'OFF'}
-                </Text>
+            <Text style={st.fieldLabel}>Tema/Tópico</Text>
+            <TextInput testID="script-topic-input" style={st.modalInput} placeholder="Ex: Agachamento correto..." placeholderTextColor={COLORS.textLight} value={topic} onChangeText={setTopic} />
+            <View style={st.toggleRow}>
+              <Text style={st.fieldLabel}>Modo Venda</Text>
+              <TouchableOpacity testID="gen-sales-toggle" style={[st.togglePill, salesMode && st.togglePillActive]} onPress={() => setSalesMode(!salesMode)}>
+                <Text style={[st.togglePillText, salesMode && { color: COLORS.white }]}>{salesMode ? 'ON' : 'OFF'}</Text>
               </TouchableOpacity>
             </View>
-
-            {salesMode && (
-              <>
-                <Text style={styles.fieldLabel}>Meta Semanal</Text>
-                <TextInput
-                  testID="weekly-goal-input"
-                  style={styles.modalInput}
-                  placeholder="Ex: Consultoria online, Desafio 30 dias..."
-                  placeholderTextColor={COLORS.textMuted}
-                  value={weeklyGoal}
-                  onChangeText={setWeeklyGoal}
-                />
-              </>
-            )}
-
-            <TouchableOpacity
-              testID="generate-script-button"
-              style={[styles.generateBtn, generating && styles.generateBtnDisabled]}
-              onPress={handleGenerate}
-              disabled={generating}
-            >
-              {generating ? (
-                <View style={styles.generatingRow}>
-                  <ActivityIndicator color={COLORS.black} />
-                  <Text style={styles.generateBtnText}> GERANDO COM IA...</Text>
-                </View>
-              ) : (
-                <Text style={styles.generateBtnText}>GERAR ROTEIRO</Text>
-              )}
+            {salesMode && (<><Text style={st.fieldLabel}>Meta Semanal</Text><TextInput testID="weekly-goal" style={st.modalInput} placeholder="Ex: Consultoria online..." placeholderTextColor={COLORS.textLight} value={weeklyGoal} onChangeText={setWeeklyGoal} /></>)}
+            <TouchableOpacity testID="generate-btn" style={[st.genBtn, generating && { opacity: 0.6 }]} onPress={handleGen} disabled={generating}>
+              {generating ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><ActivityIndicator color={COLORS.white} /><Text style={st.genBtnText}>Gerando com IA...</Text></View> : <Text style={st.genBtnText}>Gerar Roteiro</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -203,61 +111,40 @@ export default function ScriptsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const st = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  scrollContent: { padding: 20, paddingBottom: 40 },
-  pageTitle: { fontSize: 28, fontWeight: '900', color: COLORS.textMain, letterSpacing: 2 },
-  pageSubtitle: { fontSize: 14, color: COLORS.textMuted, marginBottom: 20, marginTop: 4 },
+  scroll: { padding: 20, paddingBottom: 40 },
+  title: { fontSize: 24, fontWeight: '700', color: COLORS.textMain },
+  sub: { fontSize: 14, color: COLORS.textMuted, marginBottom: 20, marginTop: 4 },
   pillarsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 28 },
-  pillarCard: {
-    width: '48%' as any, backgroundColor: COLORS.surface, borderRadius: 8,
-    borderWidth: 1, borderColor: COLORS.border, padding: 14, flexGrow: 1,
-    minWidth: 150,
-  },
-  pillarIconWrap: {
-    width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 10,
-  },
-  pillarName: { fontSize: 14, fontWeight: '800', color: COLORS.textMain, letterSpacing: 1 },
-  pillarDesc: { fontSize: 11, color: COLORS.textMuted, marginTop: 4, lineHeight: 16 },
-  sectionTitle: {
-    fontSize: 12, fontWeight: '800', color: COLORS.textMuted, letterSpacing: 2, marginBottom: 12,
-  },
-  scriptRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: COLORS.surface, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border,
-    padding: 14, marginBottom: 8,
-  },
-  statusDot: { width: 8, height: 8, borderRadius: 4 },
-  scriptInfo: { flex: 1 },
-  scriptPillar: { fontSize: 13, fontWeight: '700', color: COLORS.textMain },
-  scriptTopic: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, backgroundColor: COLORS.background },
-  statusText: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'flex-end' },
-  modalContent: {
-    backgroundColor: COLORS.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16,
-    padding: 24, paddingBottom: 40, borderWidth: 1, borderColor: COLORS.border,
-  },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 18, fontWeight: '900', color: COLORS.textMain, letterSpacing: 2 },
-  modalLabel: { fontSize: 14, color: COLORS.primary, fontWeight: '700', marginBottom: 16 },
-  fieldLabel: { fontSize: 12, fontWeight: '700', color: COLORS.textMuted, letterSpacing: 1, marginBottom: 8 },
-  modalInput: {
-    backgroundColor: COLORS.background, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border,
-    padding: 14, color: COLORS.textMain, fontSize: 14, marginBottom: 16,
-  },
+  pillarCard: { width: '47%' as any, backgroundColor: COLORS.white, borderRadius: 16, padding: 16, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8, elevation: 2, flexGrow: 1, minWidth: 150 },
+  pillarEmoji: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  pillarName: { fontSize: 14, fontWeight: '700', color: COLORS.textMain },
+  pillarDesc: { fontSize: 12, color: COLORS.textMuted, marginTop: 3 },
+  section: { fontSize: 16, fontWeight: '700', color: COLORS.textMain, marginBottom: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.white, borderRadius: 14, padding: 14, marginBottom: 8, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 1, shadowRadius: 4, elevation: 1 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  rowPillar: { fontSize: 14, fontWeight: '600', color: COLORS.textMain },
+  rowTopic: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
+  schedBadge: { fontSize: 10, color: COLORS.primary, fontWeight: '600', backgroundColor: COLORS.primaryLight, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+  statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  statusPillText: { fontSize: 10, fontWeight: '700' },
+  modalOv: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  modalC: { backgroundColor: COLORS.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40 },
+  modalH: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  modalT: { fontSize: 20, fontWeight: '700', color: COLORS.textMain },
+  pillarBadgeLg: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, alignSelf: 'flex-start', marginBottom: 16 },
+  pillarBadgeText: { fontSize: 14, fontWeight: '700' },
+  fieldLabel: { fontSize: 13, fontWeight: '600', color: COLORS.textMuted, marginBottom: 8 },
+  inspoList: { gap: 6, marginBottom: 16 },
+  inspoChip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.primaryLight, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 },
+  inspoText: { fontSize: 13, color: COLORS.textSecondary, flex: 1 },
+  modalInput: { backgroundColor: COLORS.background, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, padding: 14, color: COLORS.textMain, fontSize: 14, marginBottom: 16 },
   toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  toggleBtn: {
-    paddingHorizontal: 20, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: COLORS.border,
-  },
-  toggleBtnActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  toggleBtnText: { fontSize: 13, fontWeight: '800', color: COLORS.textMuted, letterSpacing: 1 },
-  toggleBtnTextActive: { color: COLORS.black },
-  generateBtn: {
-    backgroundColor: COLORS.primary, borderRadius: 8, paddingVertical: 16, alignItems: 'center', marginTop: 8,
-  },
-  generateBtnDisabled: { opacity: 0.6 },
-  generatingRow: { flexDirection: 'row', alignItems: 'center' },
-  generateBtnText: { color: COLORS.black, fontSize: 15, fontWeight: '900', letterSpacing: 2 },
+  togglePill: { paddingHorizontal: 20, paddingVertical: 8, borderRadius: 10, backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border },
+  togglePillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  togglePillText: { fontSize: 13, fontWeight: '700', color: COLORS.textMuted },
+  genBtn: { backgroundColor: COLORS.primary, borderRadius: 14, paddingVertical: 16, alignItems: 'center', shadowColor: COLORS.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6, elevation: 4 },
+  genBtnText: { color: COLORS.white, fontSize: 16, fontWeight: '700' },
 });
