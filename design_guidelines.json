@@ -1,0 +1,84 @@
+{
+  "project_name": "KREATOR",
+  "domain": "Fitness & Content Creation App",
+  "theme": "dark",
+  "archetype": "Archetype 2: The Performance Pro",
+  "language": "pt-BR",
+  "design_philosophy": "High-energy, tactical minimalism, command-center focus. Deep obsidian with electric neon green highlights. Grid-heavy, dense data displays with 1px solid borders and subtle inner glow on primary elements.",
+  "colors": {
+    "background": "#050805",
+    "surface": "#0C120C",
+    "surface_elevated": "#131C13",
+    "border": "#1E2D1E",
+    "primary_neon": "#39FF14",
+    "primary_hover": "#2BE80D",
+    "text_main": "#FFFFFF",
+    "text_muted": "#8A9A8A",
+    "calendar_planned": "#3B82F6",
+    "calendar_recorded": "#EAB308",
+    "calendar_edited": "#F97316",
+    "calendar_published": "#22C55E"
+  },
+  "typography": {
+    "heading_font": "Bebas Neue",
+    "body_font": "Manrope",
+    "heading_strategy": "Strong Condensed Sans for high-impact athletic feel, tracked tightly. Geometric sans for legibility.",
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight uppercase",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl font-normal tracking-tight uppercase",
+      "h3": "text-xl sm:text-2xl font-normal uppercase",
+      "body": "text-base font-medium leading-relaxed",
+      "small": "text-sm font-semibold tracking-wide"
+    }
+  },
+  "layout_and_spacing": {
+    "strategy": "Mobile-first responsive. Bento grid for the Dashboard metrics (The Control Room Grid).",
+    "spacing_scale": "p-4 to p-8. Generous spacing but utilizing all screen real estate in dashboard views.",
+    "border_radius": "rounded-none or rounded-md maximum. Sharp edges for a tactical feel."
+  },
+  "components": {
+    "buttons": "Flat background with 1px border. Primary CTA uses bg-[#39FF14] text-black font-bold uppercase. Hover: translate-y-[-2px] with glow shadow.",
+    "cards": "Cardless look with 1px solid border (border-[#1E2D1E]). No soft drop shadows. Background #0C120C.",
+    "inputs": "Shadcn defaults customized to dark mode: bg-[#050805] border-[#1E2D1E] focus:border-[#39FF14] focus:ring-1 focus:ring-[#39FF14].",
+    "sales_toggle": "Large, prominent Shadcn Switch. When ON, switch thumb should glow neon green (#39FF14). Label should say 'Modo Venda'.",
+    "navigation": "Bottom navigation bar on mobile (fixed bottom-0), collapsible sidebar on desktop.",
+    "calendar": "Grid of days or weekly view. Events displayed as simple pill badges or colored dots (Azul, Amarelo, Laranja, Verde) based on status."
+  },
+  "features_implementation": {
+    "auth": "Login/Register overlaying the 'hero_auth_background' image with a dark backdrop-blur.",
+    "dashboard_main": "Bento grid displaying quick metrics, recording checklist preview, and sales toggle prominently.",
+    "ai_script_gen": "Grid of 7 cards representing the pillars: Técnico, Engraçado, Motivacional, Tutorial, Correção, Venda/CTA, Prova Social. Clicking one opens a generation form/modal.",
+    "recording_checklist": "Interactive task list with strike-through text on completion.",
+    "performance_metrics": "Shadcn charts with primary color #39FF14 for lines/bars, displaying views/engagement."
+  },
+  "media": {
+    "hero_auth_background": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/53755111-9481-420e-9869-197d7459a5a1/images/64c422a958d55f7c9fcca30741e0ed1008194f81597122338135505861a115a5.png",
+      "description": "Dark moody fitness gym with green neon lighting. Use as Login/Register background."
+    },
+    "recording_cover": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/53755111-9481-420e-9869-197d7459a5a1/images/ab99ab28817310b6b3373f18a069984b7c7646ba4e2a845597a28e2208149c6b.png",
+      "description": "Smartphone on a tripod recording a fitness video. Use in AI Script Gen or Checklist headers."
+    },
+    "abstract_pattern": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/53755111-9481-420e-9869-197d7459a5a1/images/66779433fc881573f00c9ab7b1ef9d513612ce22a8d0d691b30c6c544277d771.png",
+      "description": "Obsidian texture with neon green lines. Use for empty states, profile banners, or widget backgrounds."
+    },
+    "trainer_avatar": {
+      "url": "https://images.unsplash.com/photo-1533560904424-a0c61dc306fc?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MDV8MHwxfHNlYXJjaHwxfHxwZXJzb25hbCUyMHRyYWluZXIlMjBneW18ZW58MHx8fHwxNzc2MTgyODEzfDA&ixlib=rb-4.1.0&q=85",
+      "description": "Stock image of a personal trainer. Use as a placeholder profile avatar for the user."
+    }
+  },
+  "instructions_to_main_agent": [
+    "Build the application completely in Portuguese (pt-BR).",
+    "Install and use Phosphor Icons (@phosphor-icons/react) for a high-end tactical feel.",
+    "Implement Bebas Neue (from Google Fonts) for Headings and Manrope for body text.",
+    "Ensure all interactive elements have data-testid attributes (e.g., data-testid='sales-toggle', data-testid='login-button').",
+    "Layout MUST be mobile-first. Use a Bottom Navigation approach on small screens.",
+    "Do NOT use generic 'Inter' for headings. Bebas Neue is mandatory.",
+    "The AI Script Generator must feature the 7 pillars exactly: Técnico, Engraçado, Motivacional, Tutorial, Correção, Venda/CTA, Prova Social.",
+    "Configure Tailwind with the provided custom colors, ensuring the primary neon green (#39FF14) is used for active states, CTAs, and the Sales Toggle.",
+    "In the intelligent calendar, strictly follow the color coding: Blue=Planejado, Yellow=Gravado, Orange=Editado, Green=Publicado.",
+    "Dashboard should utilize the 'Control Room' Bento Grid strategy, optimizing screen space."
+  ]
+}
