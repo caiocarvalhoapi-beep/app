@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Dimensions,
@@ -22,28 +22,12 @@ export default function AuthScreen() {
   const { user, login, register, loading: authLoading } = useAuth();
   const router = useRouter();
 
-  if (authLoading) {
-    return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-        <Text style={styles.loadingText}>Carregando...</Text>
-      </View>
-    );
-  }
-
-  React.useEffect(() => {
+  // ALL hooks MUST be called before any return
+  useEffect(() => {
     if (user && !authLoading) {
       router.replace('/(tabs)/dashboard');
     }
   }, [user, authLoading]);
-
-  if (user) {
-    return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-      </View>
-    );
-  }
 
   const handleSubmit = async () => {
     setError('');
@@ -65,6 +49,16 @@ export default function AuthScreen() {
       setLoading(false);
     }
   };
+
+  // Conditional returns AFTER all hooks
+  if (authLoading || user) {
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingText}>Carregando...</Text>
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
