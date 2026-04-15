@@ -12,10 +12,21 @@ def api_client():
 @pytest.fixture
 def base_url():
     """Base URL from environment"""
-    url = os.environ.get('EXPO_PUBLIC_BACKEND_URL', '').rstrip('/')
+    # Try multiple env var names for compatibility
+    url = os.environ.get('EXPO_PUBLIC_BACKEND_URL') or os.environ.get('EXPO_BACKEND_URL', '').rstrip('/')
     if not url:
-        pytest.fail("EXPO_PUBLIC_BACKEND_URL not set in environment")
-    return url
+        # Fallback: read from frontend/.env
+        try:
+            with open('/app/frontend/.env', 'r') as f:
+                for line in f:
+                    if line.startswith('EXPO_PUBLIC_BACKEND_URL='):
+                        url = line.split('=', 1)[1].strip()
+                        break
+        except:
+            pass
+    if not url:
+        pytest.fail("EXPO_PUBLIC_BACKEND_URL not set in environment or frontend/.env")
+    return url.rstrip('/')
 
 @pytest.fixture
 def admin_credentials():

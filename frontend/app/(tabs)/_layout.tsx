@@ -1,25 +1,29 @@
+import { View, StyleSheet } from 'react-native';
 import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../src/constants/theme';
-import { Platform } from 'react-native';
+import SidebarDrawer from '../../src/components/SidebarDrawer';
 
 export default function TabsLayout() {
   return (
-    <Tabs screenOptions={{
-      headerShown: false,
-      tabBarActiveTintColor: COLORS.primary,
-      tabBarInactiveTintColor: COLORS.textLight,
-      tabBarStyle: {
-        backgroundColor: COLORS.white, borderTopColor: COLORS.border, borderTopWidth: 1,
-        height: Platform.OS === 'ios' ? 88 : 64, paddingBottom: Platform.OS === 'ios' ? 28 : 8, paddingTop: 8,
-      },
-      tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-    }}>
-      <Tabs.Screen name="dashboard" options={{ title: 'Início', tabBarIcon: ({ color, size }) => <Ionicons name="grid" size={size} color={color} /> }} />
-      <Tabs.Screen name="scripts" options={{ title: 'Roteiros', tabBarIcon: ({ color, size }) => <Ionicons name="document-text" size={size} color={color} /> }} />
-      <Tabs.Screen name="calendar" options={{ title: 'Agenda', tabBarIcon: ({ color, size }) => <Ionicons name="calendar" size={size} color={color} /> }} />
-      <Tabs.Screen name="metrics" options={{ title: 'Métricas', tabBarIcon: ({ color, size }) => <Ionicons name="bar-chart" size={size} color={color} /> }} />
-      <Tabs.Screen name="profile" options={{ title: 'Perfil', tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} /> }} />
-    </Tabs>
+    <View style={styles.row}>
+      <SidebarDrawer />
+      <View style={styles.content}>
+        <Tabs screenOptions={{
+          headerShown: false,
+          tabBarStyle: { display: 'none' },
+        }}>
+          <Tabs.Screen name="dashboard" />
+          <Tabs.Screen name="scripts" />
+          <Tabs.Screen name="calendar" />
+          <Tabs.Screen name="metrics" />
+          <Tabs.Screen name="profile" />
+        </Tabs>
+      </View>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flex: 1, flexDirection: 'row', backgroundColor: COLORS.background },
+  content: { flex: 1 },
+});

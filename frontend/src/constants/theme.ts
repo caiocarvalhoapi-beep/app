@@ -1,5 +1,5 @@
 export const COLORS = {
-  background: '#F9FAFB',
+  background: '#F5F7FA',
   surface: '#FFFFFF',
   surfaceElevated: '#FFFFFF',
   border: '#E5E7EB',
@@ -7,7 +7,7 @@ export const COLORS = {
   primary: '#10B981',
   primaryLight: '#D1FAE5',
   primaryDark: '#059669',
-  textMain: '#111827',
+  textMain: '#1F2937',
   textSecondary: '#374151',
   textMuted: '#6B7280',
   textLight: '#9CA3AF',
@@ -37,39 +37,32 @@ export const STATUS_LABELS: Record<string, string> = {
   publicado: 'Publicado',
 };
 
-export const STATUS_ICONS: Record<string, string> = {
-  planejado: 'document-text-outline',
-  gravado: 'videocam-outline',
-  editado: 'color-wand-outline',
-  publicado: 'checkmark-circle',
-};
-
 export const PILLARS = [
-  { key: 'tecnico', name: 'Técnico', icon: 'school', description: 'Biomecânica e fisiologia', color: '#3B82F6', emoji: '🧠' },
-  { key: 'engracado', name: 'Engraçado', icon: 'happy', description: 'Memes e situações de academia', color: '#F59E0B', emoji: '😂' },
-  { key: 'motivacional', name: 'Motivacional', icon: 'flame', description: 'Disciplina e mindset', color: '#F97316', emoji: '🔥' },
-  { key: 'tutorial', name: 'Tutorial', icon: 'play-circle', description: 'Passo a passo de exercícios', color: '#10B981', emoji: '📹' },
-  { key: 'correcao', name: 'Correção', icon: 'checkmark-circle', description: 'Certo vs Errado', color: '#EF4444', emoji: '✅' },
-  { key: 'venda', name: 'Venda/CTA', icon: 'megaphone', description: 'Calls to action diretos', color: '#8B5CF6', emoji: '💰' },
-  { key: 'prova_social', name: 'Prova Social', icon: 'people', description: 'Depoimentos e resultados', color: '#EC4899', emoji: '⭐' },
+  { key: 'tecnico', name: 'Técnico', icon: 'school', iconFilled: 'school', description: 'Biomecânica e fisiologia', color: '#3B82F6', bgColor: '#DBEAFE', emoji: '🎓' },
+  { key: 'engracado', name: 'Engraçado', icon: 'happy', iconFilled: 'happy', description: 'Memes e situações de academia', color: '#F59E0B', bgColor: '#FEF3C7', emoji: '😜' },
+  { key: 'motivacional', name: 'Motivacional', icon: 'flame', iconFilled: 'flame', description: 'Disciplina e mindset', color: '#F97316', bgColor: '#FFEDD5', emoji: '🔥' },
+  { key: 'tutorial', name: 'Tutorial', icon: 'play-circle', iconFilled: 'play-circle', description: 'Passo a passo de exercícios', color: '#10B981', bgColor: '#D1FAE5', emoji: '▶️' },
+  { key: 'correcao', name: 'Correção', icon: 'checkmark-circle', iconFilled: 'checkmark-circle', description: 'Certo vs Errado', color: '#EF4444', bgColor: '#FEE2E2', emoji: '✅' },
+  { key: 'venda', name: 'Venda/CTA', icon: 'megaphone', iconFilled: 'megaphone', description: 'Calls to action diretos', color: '#8B5CF6', bgColor: '#EDE9FE', emoji: '📢' },
+  { key: 'prova_social', name: 'Prova Social', icon: 'people', iconFilled: 'people', description: 'Depoimentos e resultados', color: '#EC4899', bgColor: '#FCE7F3', emoji: '👥' },
 ];
 
 export const FESTIVE_DATES: Record<string, { label: string; icon: string }> = {
   '01-01': { label: 'Ano Novo', icon: '🎆' },
   '02-14': { label: 'Carnaval', icon: '🎭' },
   '03-08': { label: 'Dia da Mulher', icon: '💐' },
-  '04-21': { label: 'Tiradentes', icon: '🇧🇷' },
   '05-11': { label: 'Dia das Mães', icon: '💝' },
   '06-12': { label: 'Dia dos Namorados', icon: '❤️' },
   '08-10': { label: 'Dia dos Pais', icon: '👨' },
-  '09-07': { label: 'Independência', icon: '🇧🇷' },
   '10-12': { label: 'Dia das Crianças', icon: '🧒' },
   '11-29': { label: 'Black Friday', icon: '🏷️' },
   '12-25': { label: 'Natal', icon: '🎄' },
 };
 
-export const BEST_TIMES = {
-  weekday: ['06:00', '12:00', '18:00', '20:00'],
-  saturday: ['09:00', '11:00', '16:00', '19:00'],
-  sunday: ['10:00', '14:00', '17:00', '20:00'],
-};
+export const NAV_ITEMS = [
+  { key: 'dashboard', label: 'Início', icon: 'home-outline', iconActive: 'home' },
+  { key: 'scripts', label: 'Roteiros', icon: 'document-text-outline', iconActive: 'document-text' },
+  { key: 'calendar', label: 'Calendário', icon: 'calendar-outline', iconActive: 'calendar' },
+  { key: 'metrics', label: 'Métricas', icon: 'bar-chart-outline', iconActive: 'bar-chart' },
+  { key: 'profile', label: 'Perfil', icon: 'person-outline', iconActive: 'person' },
+];
