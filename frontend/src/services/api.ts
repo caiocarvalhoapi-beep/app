@@ -22,8 +22,8 @@ async function apiRequest(path: string, options: RequestOptions = {}) {
 }
 
 export const api = {
-  register: (name: string, email: string, password: string) =>
-    apiRequest('/auth/register', { method: 'POST', body: { name, email, password } }),
+  register: (name: string, email: string, password: string, deviceId?: string, deviceFingerprint?: string) =>
+    apiRequest('/auth/register', { method: 'POST', body: { name, email, password, device_id: deviceId || '', device_fingerprint: deviceFingerprint || '' } }),
   login: (email: string, password: string) =>
     apiRequest('/auth/login', { method: 'POST', body: { email, password } }),
   logout: (token: string) => apiRequest('/auth/logout', { method: 'POST', token }),

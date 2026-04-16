@@ -72,6 +72,8 @@ class RegisterInput(BaseModel):
     name: str
     email: str
     password: str
+    device_id: Optional[str] = None
+    device_fingerprint: Optional[str] = None
 
 class LoginInput(BaseModel):
     email: str
@@ -151,6 +153,18 @@ async def get_user_plan(user: dict) -> dict:
         "allowed_pillars": None if is_pro else FREE_PILLARS,
     }
 
+def _fingerprint_similarity(fp1: str, fp2: str) -> float:
+    """Compare two device fingerprints. Returns similarity ratio 0-1."""
+    if not fp1 or not fp2:
+        return 0.0
+    parts1 = set(fp1.lower().split("|"))
+    parts2 = set(fp2.lower().split("|"))
+    if not parts1 or not parts2:
+        return 0.0
+    intersection = parts1 & parts2
+    union = parts1 | parts2
+    return len(intersection) / len(union) if union else 0.0
+
 # ===== AUTH =====
 @api_router.post("/auth/register")
 async def register(input: RegisterInput, response: Response):
@@ -158,20 +172,51 @@ async def register(input: RegisterInput, response: Response):
     existing = await db.users.find_one({"email": email})
     if existing:
         raise HTTPException(status_code=400, detail="Email já cadastrado")
+
+    # Device ID anti-abuse: check if device already used trial
+    grant_trial = True
+    if input.device_id:
+        device_used = await db.device_trials.find_one({"device_id": input.device_id})
+        if device_used:
+            grant_trial = False
+    # Fingerprint similarity check (>85% match blocks trial)
+    if grant_trial and input.device_fingerprint:
+        existing_fps = await db.device_trials.find({}, {"fingerprint": 1}).to_list(200)
+        for efp in existing_fps:
+            stored = efp.get("fingerprint", "")
+            if stored and _fingerprint_similarity(stored, input.device_fingerprint) > 0.85:
+                grant_trial = False
+                break
+
     hashed = hash_password(input.password)
     now = datetime.now(timezone.utc)
+    plan = "trial" if grant_trial else "free"
     user_doc = {
         "email": email, "password_hash": hashed, "name": input.name,
         "role": "user", "specialty": "", "monthly_goal": "",
         "instagram_handle": "", "sales_mode": False,
-        "plan": "trial", "trial_start": now.isoformat(),
+        "plan": plan,
+        "trial_start": now.isoformat() if grant_trial else None,
+        "device_id": input.device_id or "",
+        "device_fingerprint": input.device_fingerprint or "",
         "used_topics": [], "created_at": now
     }
     result = await db.users.insert_one(user_doc)
     user_id = str(result.inserted_id)
+
+    # Record device trial usage
+    if grant_trial and (input.device_id or input.device_fingerprint):
+        await db.device_trials.insert_one({
+            "device_id": input.device_id or "",
+            "fingerprint": input.device_fingerprint or "",
+            "user_id": user_id,
+            "created_at": now.isoformat()
+        })
+
     access_token = create_access_token(user_id, email)
     response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=86400, path="/")
-    return {"id": user_id, "email": email, "name": input.name, "role": "user", "token": access_token, "plan": "trial"}
+    return {"id": user_id, "email": email, "name": input.name, "role": "user", "token": access_token, "plan": plan,
+            "trial_granted": grant_trial}
 
 @api_router.post("/auth/login")
 async def login(input: LoginInput, response: Response):

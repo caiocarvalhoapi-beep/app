@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
+import { getDeviceId, getDeviceFingerprint } from '../utils/device';
 
 type User = {
   id: string;
@@ -64,7 +65,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const register = async (name: string, email: string, password: string) => {
-    const data = await api.register(name, email, password);
+    const deviceId = await getDeviceId();
+    const fingerprint = getDeviceFingerprint();
+    const data = await api.register(name, email, password, deviceId, fingerprint);
     const userData = { ...data, id: data.id };
     setUser(userData);
     await AsyncStorage.setItem('kreator_user', JSON.stringify(userData));
