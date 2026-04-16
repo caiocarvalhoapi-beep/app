@@ -944,6 +944,134 @@ async def get_monthly_report(request: Request, month: Optional[str] = None):
         "best_pillar": best_pillar, "engagement": engagement,
     }
 
+# ===== SUBTITLES/LEGENDAS =====
+@api_router.post("/subtitles/transcribe")
+async def transcribe_text(request: Request):
+    """Transcribe text input to subtitle format (SRT). Economizes credits by accepting text directly."""
+    user = await get_current_user(request)
+    body = await request.json()
+    text = body.get("text", "")
+    duration = body.get("duration", 60)  # video duration in seconds
+    style = body.get("style", "basico")  # basico, karaoke, bloco, minimalista, bold
+    if not text:
+        raise HTTPException(status_code=400, detail="Texto é obrigatório")
+    # Split text into subtitle segments
+    words = text.split()
+    segments = []
+    words_per_segment = 6
+    total_segments = max(1, len(words) // words_per_segment + (1 if len(words) % words_per_segment else 0))
+    segment_duration = duration / total_segments
+    for i in range(total_segments):
+        start_idx = i * words_per_segment
+        end_idx = min(start_idx + words_per_segment, len(words))
+        segment_text = " ".join(words[start_idx:end_idx])
+        start_time = i * segment_duration
+        end_time = min((i + 1) * segment_duration, duration)
+        segments.append({
+            "index": i + 1,
+            "start": round(start_time, 2),
+            "end": round(end_time, 2),
+            "text": segment_text,
+            "start_srt": _seconds_to_srt(start_time),
+            "end_srt": _seconds_to_srt(end_time),
+        })
+    # Generate SRT format
+    srt_lines = []
+    for seg in segments:
+        srt_lines.append(str(seg["index"]))
+        srt_lines.append(f"{seg['start_srt']} --> {seg['end_srt']}")
+        srt_lines.append(seg["text"])
+        srt_lines.append("")
+    srt_content = "\n".join(srt_lines)
+    # Save to DB
+    sub_doc = {
+        "user_id": user["_id"],
+        "text": text,
+        "duration": duration,
+        "style": style,
+        "segments": segments,
+        "srt": srt_content,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    result = await db.subtitles.insert_one(sub_doc)
+    sub_doc["_id"] = str(result.inserted_id)
+    sub_doc.pop("user_id", None)
+    return sub_doc
+
+def _seconds_to_srt(seconds: float) -> str:
+    h = int(seconds // 3600)
+    m = int((seconds % 3600) // 60)
+    s = int(seconds % 60)
+    ms = int((seconds % 1) * 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+@api_router.get("/subtitles")
+async def get_subtitles(request: Request):
+    user = await get_current_user(request)
+    subs = await db.subtitles.find({"user_id": user["_id"]}, {"user_id": 0}).sort("created_at", -1).to_list(50)
+    for s in subs:
+        s["_id"] = str(s["_id"])
+    return subs
+
+@api_router.get("/subtitles/{sub_id}")
+async def get_subtitle(sub_id: str, request: Request):
+    user = await get_current_user(request)
+    sub = await db.subtitles.find_one({"_id": ObjectId(sub_id), "user_id": user["_id"]}, {"user_id": 0})
+    if not sub:
+        raise HTTPException(status_code=404, detail="Legenda não encontrada")
+    sub["_id"] = str(sub["_id"])
+    return sub
+
+@api_router.delete("/subtitles/{sub_id}")
+async def delete_subtitle(sub_id: str, request: Request):
+    user = await get_current_user(request)
+    result = await db.subtitles.delete_one({"_id": ObjectId(sub_id), "user_id": user["_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Legenda não encontrada")
+    return {"message": "Legenda excluída"}
+
+@api_router.post("/subtitles/from-script/{script_id}")
+async def generate_subtitles_from_script(script_id: str, request: Request):
+    """Generate subtitles from an existing script's content."""
+    user = await get_current_user(request)
+    body = await request.json()
+    duration = body.get("duration", 60)
+    style = body.get("style", "basico")
+    script = await db.scripts.find_one({"_id": ObjectId(script_id), "user_id": user["_id"]})
+    if not script:
+        raise HTTPException(status_code=404, detail="Roteiro não encontrado")
+    # Extract main content (remove headers/formatting)
+    content = script.get("content", "")
+    # Split into segments
+    words = content.split()
+    segments = []
+    words_per_segment = 6
+    total_segments = max(1, len(words) // words_per_segment + (1 if len(words) % words_per_segment else 0))
+    segment_duration = duration / total_segments
+    for i in range(total_segments):
+        start_idx = i * words_per_segment
+        end_idx = min(start_idx + words_per_segment, len(words))
+        segment_text = " ".join(words[start_idx:end_idx])
+        start_time = i * segment_duration
+        end_time = min((i + 1) * segment_duration, duration)
+        segments.append({
+            "index": i + 1, "start": round(start_time, 2), "end": round(end_time, 2),
+            "text": segment_text, "start_srt": _seconds_to_srt(start_time), "end_srt": _seconds_to_srt(end_time),
+        })
+    srt_lines = []
+    for seg in segments:
+        srt_lines.extend([str(seg["index"]), f"{seg['start_srt']} --> {seg['end_srt']}", seg["text"], ""])
+    srt_content = "\n".join(srt_lines)
+    sub_doc = {
+        "user_id": user["_id"], "text": content, "duration": duration, "style": style,
+        "segments": segments, "srt": srt_content, "script_id": script_id,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    result = await db.subtitles.insert_one(sub_doc)
+    sub_doc["_id"] = str(result.inserted_id)
+    sub_doc.pop("user_id", None)
+    return sub_doc
+
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')

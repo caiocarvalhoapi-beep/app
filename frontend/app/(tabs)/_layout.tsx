@@ -14,6 +14,7 @@ export default function TabsLayout() {
         }}>
           <Tabs.Screen name="dashboard" />
           <Tabs.Screen name="scripts" />
+          <Tabs.Screen name="legendas" />
           <Tabs.Screen name="calendar" />
           <Tabs.Screen name="metrics" />
           <Tabs.Screen name="profile" />

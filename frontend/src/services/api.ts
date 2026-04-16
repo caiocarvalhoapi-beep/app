@@ -62,4 +62,11 @@ export const api = {
     apiRequest(`/hooks${pillar || sortBy ? '?' : ''}${pillar ? `pillar=${pillar}` : ''}${pillar && sortBy ? '&' : ''}${sortBy ? `sort_by=${sortBy}` : ''}`, { token }),
   getMonthlyReport: (token: string, month?: string) =>
     apiRequest(`/report/monthly${month ? `?month=${month}` : ''}`, { token }),
+  transcribeText: (text: string, duration: number, style: string, token: string) =>
+    apiRequest('/subtitles/transcribe', { method: 'POST', body: { text, duration, style }, token }),
+  getSubtitles: (token: string) => apiRequest('/subtitles', { token }),
+  getSubtitle: (id: string, token: string) => apiRequest(`/subtitles/${id}`, { token }),
+  deleteSubtitle: (id: string, token: string) => apiRequest(`/subtitles/${id}`, { method: 'DELETE', token }),
+  subtitlesFromScript: (scriptId: string, duration: number, style: string, token: string) =>
+    apiRequest(`/subtitles/from-script/${scriptId}`, { method: 'POST', body: { duration, style }, token }),
 };

@@ -29,20 +29,18 @@ export default function ScriptsScreen() {
         <Text style={st.title}>Roteiros</Text>
         <Text style={st.sub}>Escolha um pilar para criar</Text>
 
-        {/* 7 Pillars Grid - 2 columns */}
+        {/* 7 Pillars Grid - 3 columns compact */}
         <View style={st.pillarsGrid}>
           {PILLARS.map(p => (
             <TouchableOpacity testID={`pillar-${p.key}`} key={p.key} style={st.pillarCard} onPress={() => router.push({ pathname: '/pillar-detail', params: { key: p.key } })} activeOpacity={0.7}>
               <View style={[st.pillarIcon, { backgroundColor: p.bgColor }]}>
-                <Ionicons name={p.icon as any} size={24} color={p.color} />
+                <Ionicons name={p.icon as any} size={18} color={p.color} />
               </View>
-              <Text style={st.pillarName}>{p.name}</Text>
-              <Text style={st.pillarDesc} numberOfLines={1}>{p.description}</Text>
+              <Text style={st.pillarName} numberOfLines={1}>{p.name}</Text>
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* Recent Scripts */}
         {scripts.length > 0 && (<>
           <Text style={st.section}>Todos os Roteiros</Text>
           {scripts.map(sc => (
@@ -68,18 +66,18 @@ export default function ScriptsScreen() {
 const st = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  scroll: { padding: 20, paddingBottom: 40 },
+  scroll: { padding: 16, paddingBottom: 40 },
   title: { fontSize: 24, fontFamily: 'Poppins_700Bold', color: COLORS.textMain, letterSpacing: -0.5 },
-  sub: { fontSize: 14, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, marginBottom: 20, marginTop: 4 },
-  pillarsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 28 },
+  sub: { fontSize: 14, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, marginBottom: 16, marginTop: 4 },
+  pillarsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
   pillarCard: {
-    width: '47%' as any, backgroundColor: COLORS.white, borderRadius: 16, padding: 20,
-    shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8,
-    elevation: 2, flexGrow: 1, minWidth: 140, borderWidth: 1, borderColor: COLORS.border,
+    width: '30%' as any, backgroundColor: COLORS.white, borderRadius: 14, padding: 12,
+    alignItems: 'center', gap: 8,
+    shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 1, shadowRadius: 4,
+    elevation: 1, borderWidth: 1, borderColor: COLORS.border, flexGrow: 1, minWidth: 90,
   },
-  pillarIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  pillarName: { fontSize: 16, fontFamily: 'Poppins_700Bold', color: COLORS.textMain },
-  pillarDesc: { fontSize: 13, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, marginTop: 4 },
+  pillarIcon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  pillarName: { fontSize: 11, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMain, textAlign: 'center' },
   section: { fontSize: 16, fontFamily: 'Poppins_700Bold', color: COLORS.textMain, marginBottom: 12 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.white, borderRadius: 14,

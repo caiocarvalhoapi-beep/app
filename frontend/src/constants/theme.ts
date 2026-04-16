@@ -62,6 +62,7 @@ export const FESTIVE_DATES: Record<string, { label: string; icon: string }> = {
 export const NAV_ITEMS = [
   { key: 'dashboard', label: 'Início', icon: 'home-outline', iconActive: 'home' },
   { key: 'scripts', label: 'Roteiros', icon: 'document-text-outline', iconActive: 'document-text' },
+  { key: 'legendas', label: 'Legendas', icon: 'text-outline', iconActive: 'text' },
   { key: 'calendar', label: 'Calendário', icon: 'calendar-outline', iconActive: 'calendar' },
   { key: 'metrics', label: 'Métricas', icon: 'bar-chart-outline', iconActive: 'bar-chart' },
   { key: 'profile', label: 'Perfil', icon: 'person-outline', iconActive: 'person' },
