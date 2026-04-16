@@ -20,6 +20,11 @@ export default function DashboardScreen() {
   const [notifs, setNotifs] = useState<any[]>([]);
   const [showNotifs, setShowNotifs] = useState(false);
   const [trending, setTrending] = useState<any[]>([]);
+  const [streakDays, setStreakDays] = useState(0);
+  const [streakData, setStreakData] = useState<any>(null);
+  const [showStreak, setShowStreak] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  const [reportData, setReportData] = useState<any>(null);
 
   const loadDashboard = async () => {
     if (!user?.token) return;
@@ -30,8 +35,8 @@ export default function DashboardScreen() {
       ]);
       setData(dash);
       setNotifs(notifsRes.notifications || []);
-      // Load trending for PRO
       try { const t = await api.getTrending(user.token); setTrending(t.trending || []); } catch { setTrending([]); }
+      try { const sk = await api.getStreak(user.token); setStreakDays(sk.streak || 0); setStreakData(sk); } catch { setStreakDays(0); }
     } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }
   };
@@ -65,6 +70,21 @@ export default function DashboardScreen() {
       loadDashboard();
       Alert.alert('Sucesso!', 'Upgrade para PRO realizado!');
     } catch (e: any) { Alert.alert('Erro', e.message); }
+  };
+
+  const handleBatch = async () => {
+    if (!user?.token) return;
+    try {
+      const r = await api.batchGenerate(user.token);
+      Alert.alert('Batch Mode', `${r.count} roteiros gerados e agendados para a semana ${r.week}!`);
+      loadDashboard();
+    } catch (e: any) { Alert.alert('Erro', e.message); }
+  };
+
+  const loadReport = async () => {
+    if (!user?.token) return;
+    try { setReportData(await api.getMonthlyReport(user.token)); setShowReport(true); }
+    catch (e: any) { Alert.alert('Erro', e.message); }
   };
 
   if (loading) return (<SafeAreaView style={s.container}><View style={s.centered}><ActivityIndicator size="large" color={COLORS.primary} /></View></SafeAreaView>);
@@ -189,6 +209,33 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         )}
 
+        {/* PRO FEATURES GRID */}
+        {isPro && (
+          <><Text style={s.section}>Features PRO</Text>
+          <View style={s.proGrid}>
+            <TouchableOpacity testID="batch-btn" style={s.proFeatureCard} onPress={handleBatch}>
+              <Ionicons name="layers" size={22} color={COLORS.primary} />
+              <Text style={s.proFeatureTitle}>Batch Mode</Text>
+              <Text style={s.proFeatureDesc}>5 roteiros da semana</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="hooks-btn" style={s.proFeatureCard} onPress={() => router.push('/hooks-bank' as any)}>
+              <Ionicons name="flash" size={22} color={COLORS.calendarRecorded} />
+              <Text style={s.proFeatureTitle}>Banco de Hooks</Text>
+              <Text style={s.proFeatureDesc}>Ganchos testados</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="streak-btn" style={s.proFeatureCard} onPress={() => setShowStreak(true)}>
+              <Ionicons name="flame" size={22} color={COLORS.calendarEdited} />
+              <Text style={s.proFeatureTitle}>Streak</Text>
+              <Text style={s.proFeatureDesc}>{streakDays}🔥 dias</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="report-btn" style={s.proFeatureCard} onPress={loadReport}>
+              <Ionicons name="document-text" size={22} color={COLORS.calendarPlanned} />
+              <Text style={s.proFeatureTitle}>Relatório</Text>
+              <Text style={s.proFeatureDesc}>Resumo mensal</Text>
+            </TouchableOpacity>
+          </View></>
+        )}
+
         <Text style={s.section}>Recentes</Text>
         {(!data?.recent_scripts?.length) ? (
           <View style={s.emptyCard}><Ionicons name="sparkles-outline" size={28} color={COLORS.textLight} /><Text style={s.emptyText}>Crie seu primeiro roteiro!</Text>
@@ -202,6 +249,45 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         ))}
       </ScrollView>
+      {/* STREAK MODAL */}
+      <Modal visible={showStreak} animationType="slide" transparent>
+        <View style={s.notifsOv}><View style={s.notifsCard}>
+          <View style={s.notifsHeader}><Text style={s.notifsTitle}>🔥 Streak de Consistência</Text><TouchableOpacity onPress={() => setShowStreak(false)}><Ionicons name="close" size={24} color={COLORS.textMuted} /></TouchableOpacity></View>
+          <View style={s.streakCenter}>
+            <Text style={s.streakNum}>{streakDays}</Text>
+            <Text style={s.streakLabel}>dias consecutivos</Text>
+          </View>
+          {streakData?.earned_badges?.length > 0 && (<><Text style={s.streakSection}>Badges Conquistadas</Text>
+            <View style={s.badgesRow}>{streakData.earned_badges.map((b: any, i: number) => (
+              <View key={i} style={s.badgeItem}><Text style={s.badgeEmoji}>{b.emoji}</Text><Text style={s.badgeLabel}>{b.label}</Text></View>
+            ))}</View></>)}
+          {streakData?.next_badge && <Text style={s.streakNext}>Próximo: {streakData.next_badge.emoji} {streakData.next_badge.label} — faltam {streakData.days_to_next} dias</Text>}
+          {streakDays === 0 && <Text style={s.streakMotiv}>Publique conteúdo hoje para começar seu streak! 💪</Text>}
+        </View></View>
+      </Modal>
+      {/* REPORT MODAL */}
+      <Modal visible={showReport} animationType="slide" transparent>
+        <View style={s.notifsOv}><View style={s.notifsCard}>
+          <View style={s.notifsHeader}><Text style={s.notifsTitle}>📊 Relatório Mensal</Text><TouchableOpacity onPress={() => setShowReport(false)}><Ionicons name="close" size={24} color={COLORS.textMuted} /></TouchableOpacity></View>
+          {reportData && (<>
+            <Text style={s.reportMonth}>{reportData.month}</Text>
+            <View style={s.reportGrid}>
+              <View style={s.reportItem}><Text style={s.reportNum}>{reportData.total_scripts}</Text><Text style={s.reportLabel}>Roteiros</Text></View>
+              <View style={s.reportItem}><Text style={[s.reportNum, { color: COLORS.primary }]}>{reportData.published}</Text><Text style={s.reportLabel}>Publicados</Text></View>
+              <View style={s.reportItem}><Text style={s.reportNum}>{reportData.execution_rate}%</Text><Text style={s.reportLabel}>Execução</Text></View>
+            </View>
+            <Text style={s.reportBest}>Melhor pilar: {reportData.best_pillar}</Text>
+            {reportData.pillar_breakdown && Object.entries(reportData.pillar_breakdown).map(([name, count]: [string, any]) => (
+              <View key={name} style={s.reportPillarRow}><Text style={s.reportPillarName}>{name}</Text><Text style={s.reportPillarCount}>{count}</Text></View>
+            ))}
+            <View style={s.reportEngRow}>
+              {[{ l: 'Views', v: reportData.engagement?.views }, { l: 'Curtidas', v: reportData.engagement?.likes }, { l: 'DMs', v: reportData.engagement?.dms }, { l: 'Vendas', v: reportData.engagement?.sales }].map(e => (
+                <View key={e.l} style={s.reportEngItem}><Text style={s.reportEngNum}>{e.v || 0}</Text><Text style={s.reportEngLabel}>{e.l}</Text></View>
+              ))}
+            </View>
+          </>)}
+        </View></View>
+      </Modal>
       {/* NOTIFICATION MODAL */}
       <Modal visible={showNotifs} animationType="slide" transparent>
         <View style={s.notifsOv}><View style={s.notifsCard}>
@@ -325,4 +411,31 @@ const s = StyleSheet.create({
   notifBody: { fontSize: 12, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, marginTop: 2 },
   notifPrio: { width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   notifPrioDot: { width: 8, height: 8, borderRadius: 4 },
+  proGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 24 },
+  proFeatureCard: { width: '47%' as any, backgroundColor: COLORS.white, borderRadius: 14, padding: 14, alignItems: 'center', gap: 6, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 1, shadowRadius: 4, elevation: 1, borderWidth: 1, borderColor: COLORS.border, flexGrow: 1 },
+  proFeatureTitle: { fontSize: 13, fontFamily: 'Poppins_700Bold', color: COLORS.textMain },
+  proFeatureDesc: { fontSize: 11, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted },
+  streakCenter: { alignItems: 'center', paddingVertical: 20 },
+  streakNum: { fontSize: 48, fontFamily: 'Poppins_700Bold', color: COLORS.primary },
+  streakLabel: { fontSize: 14, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted },
+  streakSection: { fontSize: 14, fontFamily: 'Poppins_700Bold', color: COLORS.textMain, marginBottom: 10, marginTop: 8 },
+  badgesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
+  badgeItem: { alignItems: 'center', gap: 4 },
+  badgeEmoji: { fontSize: 28 },
+  badgeLabel: { fontSize: 10, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted },
+  streakNext: { fontSize: 13, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted, textAlign: 'center', marginTop: 8 },
+  streakMotiv: { fontSize: 14, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted, textAlign: 'center', marginTop: 8 },
+  reportMonth: { fontSize: 16, fontFamily: 'Poppins_700Bold', color: COLORS.primary, textAlign: 'center', marginBottom: 16 },
+  reportGrid: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  reportItem: { flex: 1, backgroundColor: COLORS.background, borderRadius: 12, padding: 14, alignItems: 'center' },
+  reportNum: { fontSize: 22, fontFamily: 'Poppins_700Bold', color: COLORS.textMain },
+  reportLabel: { fontSize: 11, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted, marginTop: 2 },
+  reportBest: { fontSize: 14, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMain, marginBottom: 10 },
+  reportPillarRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: COLORS.borderLight },
+  reportPillarName: { fontSize: 13, fontFamily: 'Poppins_500Medium', color: COLORS.textMain },
+  reportPillarCount: { fontSize: 13, fontFamily: 'Poppins_700Bold', color: COLORS.primary },
+  reportEngRow: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  reportEngItem: { flex: 1, alignItems: 'center', backgroundColor: COLORS.primaryLight, borderRadius: 10, paddingVertical: 10 },
+  reportEngNum: { fontSize: 16, fontFamily: 'Poppins_700Bold', color: COLORS.primaryDark },
+  reportEngLabel: { fontSize: 9, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted },
 });

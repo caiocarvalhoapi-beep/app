@@ -249,11 +249,15 @@ export default function ScriptDetailScreen() {
           <View style={s.actionRow}>
             <TouchableOpacity testID="copy-script-btn" style={[s.actionBtn, copied && s.actionBtnDone]} onPress={handleCopy}>
               <Ionicons name={copied ? 'checkmark' : 'clipboard-outline'} size={18} color={copied ? COLORS.white : COLORS.primary} />
-              <Text style={[s.actionBtnText, copied && s.actionBtnTextDone]}>{copied ? 'Copiado!' : 'Copiar Roteiro'}</Text>
+              <Text style={[s.actionBtnText, copied && s.actionBtnTextDone]}>{copied ? 'Copiado!' : 'Copiar'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="teleprompter-btn" style={[s.actionBtn, s.actionBtnSecondary]} onPress={() => router.push({ pathname: '/teleprompter', params: { id } })}>
+              <Ionicons name="easel-outline" size={18} color={COLORS.primary} />
+              <Text style={s.actionBtnText}>Teleprompter</Text>
             </TouchableOpacity>
             <TouchableOpacity testID="regenerate-btn" style={[s.actionBtn, s.actionBtnSecondary, regenerating && { opacity: 0.6 }]} onPress={handleRegenerate} disabled={regenerating}>
               {regenerating ? <ActivityIndicator size="small" color={COLORS.primary} /> : <Ionicons name="refresh" size={18} color={COLORS.primary} />}
-              <Text style={s.actionBtnText}>{regenerating ? 'Gerando...' : 'Gerar Novo'}</Text>
+              <Text style={s.actionBtnText}>{regenerating ? 'Gerando...' : 'Novo'}</Text>
             </TouchableOpacity>
           </View>
         </View>

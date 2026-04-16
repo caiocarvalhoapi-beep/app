@@ -757,6 +757,148 @@ async def get_trending(request: Request):
     selected = random.sample(TRENDING_TOPICS, min(3, len(TRENDING_TOPICS)))
     return {"trending": selected}
 
+# ===== BATCH MODE (PRO) =====
+WEEK_PILLAR_MAP = {
+    1: ["tecnico", "engracado", "tecnico", "tutorial", "engracado"],
+    2: ["tutorial", "prova_social", "tutorial", "tecnico", "prova_social"],
+    3: ["motivacional", "correcao", "motivacional", "tutorial", "correcao"],
+    4: ["venda", "prova_social", "venda", "motivacional", "prova_social"],
+}
+
+@api_router.post("/batch/generate")
+async def batch_generate(request: Request):
+    user = await get_current_user(request)
+    plan_info = await get_user_plan(user)
+    if not plan_info["is_pro"]:
+        raise HTTPException(status_code=403, detail="Modo Batch é exclusivo do plano PRO")
+    day_of_month = datetime.now(timezone.utc).day
+    current_week = min((day_of_month - 1) // 7 + 1, 4)
+    pillars = WEEK_PILLAR_MAP.get(current_week, WEEK_PILLAR_MAP[1])
+    results = []
+    today = datetime.now(timezone.utc)
+    for i, pillar_key in enumerate(pillars):
+        sched_date = (today + timedelta(days=i)).strftime("%Y-%m-%d")
+        weekday = (today + timedelta(days=i)).weekday()
+        sched_time = "18:00" if weekday < 5 else ("16:00" if weekday == 5 else "17:00")
+        script_doc = {
+            "user_id": user["_id"], "pillar": pillar_key,
+            "pillar_name": PILLAR_NAMES.get(pillar_key, pillar_key),
+            "topic": f"Roteiro batch semana {current_week} - dia {i+1}",
+            "sales_mode": user.get("sales_mode", False),
+            "content": f"[Roteiro será gerado ao revisar]\n\nPilar: {PILLAR_NAMES.get(pillar_key, pillar_key)}\nSemana: {current_week}\nFoco: {['Autoridade + Conexão','Valor + Confiança','Desejo + Urgência','Conversão'][current_week-1]}",
+            "status": "planejado", "scheduled_date": sched_date, "scheduled_time": sched_time,
+            "checklist": {"iluminacao": False, "audio": False, "enquadramento": False, "lente": False, "cenario": False},
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        result = await db.scripts.insert_one(script_doc)
+        script_doc["_id"] = str(result.inserted_id)
+        script_doc.pop("user_id", None)
+        # Auto calendar item
+        await db.calendar_items.insert_one({
+            "user_id": user["_id"], "title": f"{PILLAR_NAMES.get(pillar_key, pillar_key)} - Batch",
+            "date": sched_date, "time": sched_time, "pillar": pillar_key,
+            "status": "planejado", "script_id": str(result.inserted_id),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        })
+        results.append(script_doc)
+    return {"scripts": results, "count": len(results), "week": current_week}
+
+# ===== STREAK =====
+STREAK_BADGES = [
+    {"days": 7, "emoji": "🔥", "label": "7 Dias"},
+    {"days": 14, "emoji": "⚡", "label": "14 Dias"},
+    {"days": 30, "emoji": "🏆", "label": "30 Dias"},
+    {"days": 60, "emoji": "💎", "label": "60 Dias"},
+    {"days": 90, "emoji": "👑", "label": "90 Dias"},
+]
+
+@api_router.get("/streak")
+async def get_streak(request: Request):
+    user = await get_current_user(request)
+    plan_info = await get_user_plan(user)
+    if not plan_info["is_pro"]:
+        raise HTTPException(status_code=403, detail="Streak é exclusivo do plano PRO")
+    # Count consecutive days with published content (backwards from today)
+    today = datetime.now(timezone.utc)
+    streak = 0
+    for i in range(365):
+        d = (today - timedelta(days=i)).strftime("%Y-%m-%d")
+        has_pub = await db.scripts.count_documents({"user_id": user["_id"], "status": "publicado", "scheduled_date": d})
+        if has_pub > 0:
+            streak += 1
+        elif i > 0:
+            break
+    # Earned badges
+    earned = [b for b in STREAK_BADGES if streak >= b["days"]]
+    next_badge = next((b for b in STREAK_BADGES if streak < b["days"]), None)
+    return {
+        "streak": streak, "earned_badges": earned,
+        "next_badge": next_badge, "days_to_next": (next_badge["days"] - streak) if next_badge else 0,
+    }
+
+# ===== HOOKS BANK (PRO) =====
+HOOKS_BANK = [
+    {"hook": "Você está fazendo agachamento ERRADO e nem sabe", "pillar": "correcao", "metric": "saves", "score": 94},
+    {"hook": "3 exercícios que NINGUÉM faz mas deveriam", "pillar": "tecnico", "metric": "saves", "score": 91},
+    {"hook": "Meu aluno perdeu 20kg em 3 meses. Quer saber como?", "pillar": "prova_social", "metric": "dms", "score": 89},
+    {"hook": "Não faça isso se quiser emagrecer", "pillar": "correcao", "metric": "views", "score": 88},
+    {"hook": "O segredo que PTs não contam sobre hipertrofia", "pillar": "tecnico", "metric": "saves", "score": 87},
+    {"hook": "Situação: seu aluno diz que 'comeu certinho' no fim de semana", "pillar": "engracado", "metric": "views", "score": 95},
+    {"hook": "Se você treina há mais de 6 meses e não viu resultado...", "pillar": "motivacional", "metric": "dms", "score": 86},
+    {"hook": "Últimas 3 vagas para minha consultoria este mês", "pillar": "venda", "metric": "dms", "score": 92},
+    {"hook": "Faça ISSO antes de qualquer treino de perna", "pillar": "tutorial", "metric": "saves", "score": 85},
+    {"hook": "A real sobre creatina que ninguém fala", "pillar": "tecnico", "metric": "views", "score": 90},
+    {"hook": "Antes e depois de 90 dias. Resultados REAIS", "pillar": "prova_social", "metric": "views", "score": 93},
+    {"hook": "Por que você NÃO precisa de 2h na academia", "pillar": "motivacional", "metric": "saves", "score": 84},
+]
+
+@api_router.get("/hooks")
+async def get_hooks(request: Request, pillar: Optional[str] = None, sort_by: Optional[str] = None):
+    user = await get_current_user(request)
+    plan_info = await get_user_plan(user)
+    if not plan_info["is_pro"]:
+        raise HTTPException(status_code=403, detail="Banco de Hooks é exclusivo do plano PRO")
+    hooks = HOOKS_BANK[:]
+    if pillar:
+        hooks = [h for h in hooks if h["pillar"] == pillar]
+    if sort_by in ("views", "saves", "dms"):
+        hooks = [h for h in hooks if h["metric"] == sort_by]
+    hooks.sort(key=lambda x: x["score"], reverse=True)
+    return {"hooks": hooks}
+
+# ===== MONTHLY REPORT =====
+@api_router.get("/report/monthly")
+async def get_monthly_report(request: Request, month: Optional[str] = None):
+    user = await get_current_user(request)
+    plan_info = await get_user_plan(user)
+    if not plan_info["is_pro"]:
+        raise HTTPException(status_code=403, detail="Relatório mensal é exclusivo do plano PRO")
+    if not month:
+        month = datetime.now(timezone.utc).strftime("%Y-%m")
+    total = await db.scripts.count_documents({"user_id": user["_id"], "created_at": {"$regex": f"^{month}"}})
+    published = await db.scripts.count_documents({"user_id": user["_id"], "status": "publicado", "created_at": {"$regex": f"^{month}"}})
+    # Pillar breakdown
+    pillar_data = {}
+    for pk in PILLAR_NAMES:
+        c = await db.scripts.count_documents({"user_id": user["_id"], "pillar": pk, "created_at": {"$regex": f"^{month}"}})
+        if c > 0:
+            pillar_data[PILLAR_NAMES[pk]] = c
+    best_pillar = max(pillar_data, key=pillar_data.get) if pillar_data else "N/A"
+    # Engagement totals
+    pipeline = [
+        {"$match": {"user_id": user["_id"], "created_at": {"$regex": f"^{month}"}}},
+        {"$group": {"_id": None, "views": {"$sum": "$views"}, "likes": {"$sum": "$likes"}, "comments": {"$sum": "$comments"}, "saves": {"$sum": "$saves"}, "dms": {"$sum": "$dms"}, "sales": {"$sum": "$sales"}}}
+    ]
+    agg = await db.metrics.aggregate(pipeline).to_list(1)
+    engagement = agg[0] if agg else {"views": 0, "likes": 0, "comments": 0, "saves": 0, "dms": 0, "sales": 0}
+    engagement.pop("_id", None)
+    exec_rate = round(published / total * 100, 1) if total > 0 else 0
+    return {
+        "month": month, "total_scripts": total, "published": published,
+        "execution_rate": exec_rate, "pillar_breakdown": pillar_data,
+        "best_pillar": best_pillar, "engagement": engagement,
+    }
+
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')

@@ -56,4 +56,10 @@ export const api = {
   getNotifications: (token: string) => apiRequest('/notifications', { token }),
   savePushToken: (token: string, pushToken: string) => apiRequest('/notifications/push-token', { method: 'PUT', body: { push_token: pushToken }, token }),
   getTrending: (token: string) => apiRequest('/trending', { token }),
+  batchGenerate: (token: string) => apiRequest('/batch/generate', { method: 'POST', token }),
+  getStreak: (token: string) => apiRequest('/streak', { token }),
+  getHooks: (token: string, pillar?: string, sortBy?: string) =>
+    apiRequest(`/hooks${pillar || sortBy ? '?' : ''}${pillar ? `pillar=${pillar}` : ''}${pillar && sortBy ? '&' : ''}${sortBy ? `sort_by=${sortBy}` : ''}`, { token }),
+  getMonthlyReport: (token: string, month?: string) =>
+    apiRequest(`/report/monthly${month ? `?month=${month}` : ''}`, { token }),
 };
