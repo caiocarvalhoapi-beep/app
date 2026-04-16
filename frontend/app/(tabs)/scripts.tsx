@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -19,7 +19,8 @@ export default function ScriptsScreen() {
     try { setScripts(await api.getScripts(user.token)); } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }
   };
-  useFocusEffect(useCallback(() => { load(); }, [user?.token]));
+  useEffect(() => { load(); }, [user?.token]);
+  useFocusEffect(useCallback(() => { if (!loading) load(); }, [user?.token]));
 
   if (loading) return (<SafeAreaView style={st.container}><View style={st.centered}><ActivityIndicator size="large" color={COLORS.primary} /></View></SafeAreaView>);
 

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, RefreshControl, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
@@ -35,7 +35,8 @@ export default function LegendasScreen() {
     try { setSubs(await api.getSubtitles(user.token)); } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }
   };
-  useFocusEffect(useCallback(() => { load(); }, [user?.token]));
+  useEffect(() => { load(); }, [user?.token]);
+  useFocusEffect(useCallback(() => { if (!loading) load(); }, [user?.token]));
 
   const handleCreate = async () => {
     if (!text.trim() || !user?.token) { Alert.alert('Erro', 'Cole o texto do seu roteiro'); return; }
@@ -43,8 +44,9 @@ export default function LegendasScreen() {
     try {
       const result = await api.transcribeText(text, parseInt(duration) || 60, style, user.token);
       setShowCreate(false); setText('');
-      setDetailSub(result); setShowDetail(true);
       load();
+      // Small delay to let create modal close before opening detail
+      setTimeout(() => { setDetailSub(result); setShowDetail(true); }, 400);
     } catch (e: any) { Alert.alert('Erro', e.message); }
     finally { setGenerating(false); }
   };
