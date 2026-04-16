@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Modal, TextInput } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Modal, TextInput, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { useAuth } from '../src/context/AuthContext';
 import { api } from '../src/services/api';
-import { COLORS, STATUS_COLORS, STATUS_LABELS, FESTIVE_DATES } from '../src/constants/theme';
+import { COLORS, STATUS_COLORS, STATUS_LABELS } from '../src/constants/theme';
 
 const CHECKS = [
   { key: 'iluminacao', label: 'Iluminação', icon: 'sunny' },
@@ -38,6 +39,10 @@ export default function ScriptDetailScreen() {
   const [metDms, setMetDms] = useState('');
   const [metSales, setMetSales] = useState('');
   const [showDelete, setShowDelete] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [checklistComplete, setChecklistComplete] = useState(false);
+  const checkAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => { loadScript(); }, [id]);
 
@@ -47,11 +52,44 @@ export default function ScriptDetailScreen() {
     finally { setLoading(false); }
   };
 
+  // Check if all checklist items done
+  useEffect(() => {
+    if (!script?.checklist) return;
+    const done = Object.values(script.checklist).filter(Boolean).length;
+    if (done === CHECKS.length && !checklistComplete) {
+      setChecklistComplete(true);
+      Animated.sequence([
+        Animated.timing(checkAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
+        Animated.timing(checkAnim, { toValue: 0.9, duration: 150, useNativeDriver: true }),
+        Animated.timing(checkAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
+      ]).start();
+    } else if (done < CHECKS.length) {
+      setChecklistComplete(false);
+      checkAnim.setValue(0);
+    }
+  }, [script?.checklist]);
+
+  const handleCopy = async () => {
+    if (!script?.content) return;
+    await Clipboard.setStringAsync(script.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleRegenerate = async () => {
+    if (!user?.token || !script) return;
+    setRegenerating(true);
+    try {
+      const r = await api.generateScript({ pillar: script.pillar, topic: '', sales_mode: script.sales_mode }, user.token);
+      router.replace({ pathname: '/script-detail', params: { id: r._id } });
+    } catch (e: any) { Alert.alert('Erro', e.message); }
+    finally { setRegenerating(false); }
+  };
+
   const handleStatusChange = async (newStatus: string) => {
     if (!user?.token || !id) return;
     const curIdx = STATUSES.indexOf(script.status);
     const newIdx = STATUSES.indexOf(newStatus);
-    // If marking as gravado/editado → open date picker
     if ((newStatus === 'gravado' || newStatus === 'editado') && newIdx > curIdx) {
       setPendingStatus(newStatus);
       const moStr = `${curMonth.getFullYear()}-${String(curMonth.getMonth()+1).padStart(2,'0')}`;
@@ -59,7 +97,6 @@ export default function ScriptDetailScreen() {
       setShowDatePicker(true);
       return;
     }
-    // If marking as publicado → show metrics check-in
     if (newStatus === 'publicado' && newIdx > curIdx) {
       setPendingStatus(newStatus);
       setShowMetrics(true);
@@ -74,7 +111,7 @@ export default function ScriptDetailScreen() {
   const confirmSchedule = async () => {
     if (!selDate || !user?.token || !id) return;
     try {
-      const res = await api.updateScriptStatus(id, { status: pendingStatus, scheduled_date: selDate, scheduled_time: selTime }, user.token);
+      await api.updateScriptStatus(id, { status: pendingStatus, scheduled_date: selDate, scheduled_time: selTime }, user.token);
       setScript((p: any) => ({ ...p, status: pendingStatus, scheduled_date: selDate, scheduled_time: selTime }));
       setShowDatePicker(false); setPendingStatus('');
     } catch (e: any) { Alert.alert('Erro', e.message); }
@@ -126,8 +163,7 @@ export default function ScriptDetailScreen() {
     const today = new Date();
     const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
     if (ds < todayStr) return;
-    setSelDate(ds);
-    loadBestTime(ds);
+    setSelDate(ds); loadBestTime(ds);
   };
 
   const calDays = () => {
@@ -143,6 +179,7 @@ export default function ScriptDetailScreen() {
   if (!script) return null;
 
   const done = Object.values(script.checklist || {}).filter(Boolean).length;
+  const allDone = done === CHECKS.length;
 
   return (
     <SafeAreaView style={s.container}>
@@ -182,20 +219,44 @@ export default function ScriptDetailScreen() {
           );
         })}</View>
 
+        {/* CHECKLIST */}
         <Text style={s.section}>Checklist ({done}/{CHECKS.length})</Text>
-        <View style={s.checkCard}>{CHECKS.map(c => {
-          const ck = script.checklist?.[c.key] || false;
-          return (
-            <TouchableOpacity testID={`check-${c.key}`} key={c.key} style={s.checkRow} onPress={() => handleChecklist(c.key)}>
-              <Ionicons name={ck ? 'checkbox' : 'square-outline'} size={22} color={ck ? COLORS.primary : COLORS.textLight} />
-              <Ionicons name={c.icon as any} size={16} color={ck ? COLORS.primary : COLORS.textLight} />
-              <Text style={[s.checkText, ck && s.checkTextDone]}>{c.label}</Text>
-            </TouchableOpacity>
-          );
-        })}</View>
+        <View style={s.checkCard}>
+          {CHECKS.map(c => {
+            const ck = script.checklist?.[c.key] || false;
+            return (
+              <TouchableOpacity testID={`check-${c.key}`} key={c.key} style={s.checkRow} onPress={() => handleChecklist(c.key)}>
+                <Ionicons name={ck ? 'checkbox' : 'square-outline'} size={22} color={ck ? COLORS.primary : COLORS.textLight} />
+                <Ionicons name={c.icon as any} size={16} color={ck ? COLORS.primary : COLORS.textLight} />
+                <Text style={[s.checkText, ck && s.checkTextDone]}>{c.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+          {/* CHECKLIST COMPLETE ANIMATION */}
+          {allDone && (
+            <Animated.View testID="checklist-complete" style={[s.checkComplete, { opacity: checkAnim, transform: [{ scale: checkAnim }] }]}>
+              <Ionicons name="checkmark-circle" size={20} color={COLORS.primary} />
+              <Text style={s.checkCompleteText}>Pronto para gravar!</Text>
+            </Animated.View>
+          )}
+        </View>
 
+        {/* ROTEIRO CONTENT */}
         <Text style={s.section}>Roteiro</Text>
-        <View style={s.contentCard}><Text style={s.contentText}>{script.content}</Text></View>
+        <View style={s.contentCard}>
+          <Text style={s.contentText}>{script.content}</Text>
+          {/* ACTION BUTTONS */}
+          <View style={s.actionRow}>
+            <TouchableOpacity testID="copy-script-btn" style={[s.actionBtn, copied && s.actionBtnDone]} onPress={handleCopy}>
+              <Ionicons name={copied ? 'checkmark' : 'clipboard-outline'} size={18} color={copied ? COLORS.white : COLORS.primary} />
+              <Text style={[s.actionBtnText, copied && s.actionBtnTextDone]}>{copied ? 'Copiado!' : 'Copiar Roteiro'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="regenerate-btn" style={[s.actionBtn, s.actionBtnSecondary, regenerating && { opacity: 0.6 }]} onPress={handleRegenerate} disabled={regenerating}>
+              {regenerating ? <ActivityIndicator size="small" color={COLORS.primary} /> : <Ionicons name="refresh" size={18} color={COLORS.primary} />}
+              <Text style={s.actionBtnText}>{regenerating ? 'Gerando...' : 'Gerar Novo'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </ScrollView>
 
       {/* DATE PICKER MODAL */}
@@ -213,8 +274,7 @@ export default function ScriptDetailScreen() {
             const yr = curMonth.getFullYear(), mo = curMonth.getMonth();
             const ds = `${yr}-${String(mo+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
             const today = new Date(); const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
-            const past = ds < todayStr;
-            const sel = ds === selDate;
+            const past = ds < todayStr; const sel = ds === selDate;
             const wk = new Date(yr, mo, day).getDay() === 0 || new Date(yr, mo, day).getDay() === 6;
             const cnt = calCounts[ds] || 0;
             return (
@@ -241,7 +301,7 @@ export default function ScriptDetailScreen() {
       <Modal visible={showMetrics} animationType="slide" transparent>
         <View style={s.modalOv}><View style={s.modalC}>
           <View style={s.modalH}><Text style={s.modalT}>Check-in de Métricas</Text><TouchableOpacity onPress={() => setShowMetrics(false)}><Ionicons name="close" size={24} color={COLORS.textMuted} /></TouchableOpacity></View>
-          <Text style={s.metHint}>Registre os resultados deste conteúdo (15 segundos)</Text>
+          <Text style={s.metHint}>Registre os resultados deste conteúdo</Text>
           <View style={s.metGrid}>
             {[{ l: 'Views', v: metViews, sv: setMetViews, ic: 'eye' }, { l: 'Curtidas', v: metLikes, sv: setMetLikes, ic: 'heart' }, { l: 'Comentários', v: metComments, sv: setMetComments, ic: 'chatbubble' }, { l: 'Salvos', v: metSaves, sv: setMetSaves, ic: 'bookmark' }, { l: 'DMs', v: metDms, sv: setMetDms, ic: 'mail' }, { l: 'Vendas', v: metSales, sv: setMetSales, ic: 'cash' }].map(m => (
               <View key={m.l} style={s.metField}><Ionicons name={m.ic as any} size={14} color={COLORS.primary} /><Text style={s.metLabel}>{m.l}</Text><TextInput testID={`met-${m.l}`} style={s.metInput} value={m.v} onChangeText={m.sv} keyboardType="numeric" placeholder="0" placeholderTextColor={COLORS.textLight} /></View>
@@ -258,8 +318,8 @@ export default function ScriptDetailScreen() {
           <Text style={s.deleteTitle}>Excluir Roteiro?</Text>
           <Text style={s.deleteDesc}>Esta ação não pode ser desfeita. O roteiro e itens de calendário vinculados serão removidos.</Text>
           <View style={s.deleteActions}>
-            <TouchableOpacity testID="cancel-delete" style={s.cancelBtn} onPress={() => setShowDelete(false)}><Text style={s.cancelBtnText}>Cancelar</Text></TouchableOpacity>
-            <TouchableOpacity testID="confirm-delete" style={s.deleteBtn} onPress={confirmDelete}><Text style={s.deleteBtnText}>Excluir</Text></TouchableOpacity>
+            <TouchableOpacity testID="cancel-delete" style={s.cancelDeleteBtn} onPress={() => setShowDelete(false)}><Text style={s.cancelDeleteBtnText}>Cancelar</Text></TouchableOpacity>
+            <TouchableOpacity testID="confirm-delete" style={s.deleteConfirmBtn} onPress={confirmDelete}><Text style={s.deleteConfirmBtnText}>Excluir</Text></TouchableOpacity>
           </View>
         </View></View>
       </Modal>
@@ -272,68 +332,76 @@ const s = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   backBtn: { padding: 4 },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: COLORS.textMain },
+  headerTitle: { fontSize: 16, fontFamily: 'Poppins_700Bold', color: COLORS.textMain },
   scroll: { padding: 20, paddingBottom: 60 },
   metaRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusText: { fontSize: 12, fontWeight: '700' },
+  statusText: { fontSize: 12, fontFamily: 'Poppins_700Bold' },
   salesBadge: { backgroundColor: COLORS.primaryLight, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 },
-  salesBadgeText: { fontSize: 12, fontWeight: '700', color: COLORS.primaryDark },
-  topicText: { fontSize: 20, fontWeight: '700', color: COLORS.textMain, marginBottom: 16 },
+  salesBadgeText: { fontSize: 12, fontFamily: 'Poppins_700Bold', color: COLORS.primaryDark },
+  topicText: { fontSize: 22, fontFamily: 'Poppins_700Bold', color: COLORS.textMain, marginBottom: 16, letterSpacing: -0.3 },
   schedCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: COLORS.primaryLight, borderRadius: 12, padding: 14, marginBottom: 16 },
-  schedInfo: { fontSize: 14, fontWeight: '600', color: COLORS.primaryDark, flex: 1 },
+  schedInfo: { fontSize: 14, fontFamily: 'Poppins_600SemiBold', color: COLORS.primaryDark, flex: 1 },
   reschedBtn: { backgroundColor: COLORS.white, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
-  reschedText: { fontSize: 12, fontWeight: '600', color: COLORS.primary },
-  section: { fontSize: 14, fontWeight: '700', color: COLORS.textMuted, marginBottom: 10, marginTop: 4 },
+  reschedText: { fontSize: 12, fontFamily: 'Poppins_600SemiBold', color: COLORS.primary },
+  section: { fontSize: 14, fontFamily: 'Poppins_700Bold', color: COLORS.textMuted, marginBottom: 10, marginTop: 4 },
   statusRow: { flexDirection: 'row', gap: 6, marginBottom: 20 },
   statusStep: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10, borderRadius: 10, backgroundColor: COLORS.white, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 1, shadowRadius: 3, elevation: 1 },
   statusStepActive: { backgroundColor: COLORS.primaryLight },
   statusStepCurrent: { backgroundColor: COLORS.primary },
-  statusStepText: { fontSize: 10, fontWeight: '600', color: COLORS.textLight },
+  statusStepText: { fontSize: 10, fontFamily: 'Poppins_600SemiBold', color: COLORS.textLight },
   statusStepTextActive: { color: COLORS.primaryDark },
   checkCard: { backgroundColor: COLORS.white, borderRadius: 16, overflow: 'hidden', marginBottom: 20, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8, elevation: 2 },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderBottomWidth: 1, borderBottomColor: COLORS.borderLight },
-  checkText: { fontSize: 14, fontWeight: '500', color: COLORS.textMain },
+  checkText: { fontSize: 14, fontFamily: 'Poppins_500Medium', color: COLORS.textMain },
   checkTextDone: { color: COLORS.textLight, textDecorationLine: 'line-through' },
+  checkComplete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, backgroundColor: COLORS.primaryLight },
+  checkCompleteText: { fontSize: 14, fontFamily: 'Poppins_700Bold', color: COLORS.primaryDark },
   contentCard: { backgroundColor: COLORS.white, borderRadius: 16, padding: 20, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8, elevation: 2 },
-  contentText: { fontSize: 14, color: COLORS.textSecondary, lineHeight: 22 },
+  contentText: { fontSize: 14, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, lineHeight: 22 },
+  actionRow: { flexDirection: 'row', gap: 10, marginTop: 20, borderTopWidth: 1, borderTopColor: COLORS.borderLight, paddingTop: 16 },
+  actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 12, backgroundColor: COLORS.primaryLight },
+  actionBtnDone: { backgroundColor: COLORS.primary },
+  actionBtnSecondary: { backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border },
+  actionBtnText: { fontSize: 13, fontFamily: 'Poppins_600SemiBold', color: COLORS.primary },
+  actionBtnTextDone: { color: COLORS.white },
   modalOv: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   modalC: { backgroundColor: COLORS.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40, maxHeight: '90%' },
   modalH: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  modalT: { fontSize: 20, fontWeight: '700', color: COLORS.textMain },
+  modalT: { fontSize: 20, fontFamily: 'Poppins_700Bold', color: COLORS.textMain },
   monthNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  monthText: { fontSize: 15, fontWeight: '700', color: COLORS.textMain },
+  monthText: { fontSize: 15, fontFamily: 'Poppins_700Bold', color: COLORS.textMain },
   wdayRow: { flexDirection: 'row', marginBottom: 4 },
-  wdayText: { flex: 1, textAlign: 'center', fontSize: 12, fontWeight: '600', color: COLORS.textMuted },
+  wdayText: { flex: 1, textAlign: 'center', fontSize: 12, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted },
   calGrid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 },
   calCell: { width: '14.28%' as any, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
-  calDayNum: { fontSize: 14, color: COLORS.textMain, fontWeight: '500' },
+  calDayNum: { fontSize: 14, fontFamily: 'Poppins_500Medium', color: COLORS.textMain },
   calCntBadge: { position: 'absolute', bottom: 2, backgroundColor: COLORS.calendarPlanned, borderRadius: 4, paddingHorizontal: 3, minWidth: 14, alignItems: 'center' },
-  calCntText: { fontSize: 8, color: COLORS.white, fontWeight: '700' },
-  fieldLabel: { fontSize: 13, fontWeight: '600', color: COLORS.textMuted, marginBottom: 8 },
+  calCntText: { fontSize: 8, fontFamily: 'Poppins_700Bold', color: COLORS.white },
+  fieldLabel: { fontSize: 13, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted, marginBottom: 8 },
   timeRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   timeChip: { flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border, alignItems: 'center' },
   timeChipSel: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  timeChipText: { fontSize: 13, fontWeight: '700', color: COLORS.textMuted },
+  timeChipText: { fontSize: 13, fontFamily: 'Poppins_700Bold', color: COLORS.textMuted },
   alertRow: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', padding: 10, borderRadius: 8, marginBottom: 12 },
-  alertText: { fontSize: 12, color: '#92400E' },
+  alertText: { fontSize: 12, fontFamily: 'Poppins_500Medium', color: '#92400E' },
   confirmBtn: { backgroundColor: COLORS.primary, borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginTop: 4 },
-  confirmBtnText: { color: COLORS.white, fontSize: 15, fontWeight: '700' },
-  pickHint: { textAlign: 'center', color: COLORS.textLight, fontSize: 13, marginTop: 12 },
-  metHint: { fontSize: 13, color: COLORS.textMuted, marginBottom: 16 },
+  confirmBtnText: { fontSize: 15, fontFamily: 'Poppins_700Bold', color: COLORS.white },
+  pickHint: { textAlign: 'center', color: COLORS.textLight, fontSize: 13, fontFamily: 'Poppins_400Regular', marginTop: 12 },
+  metHint: { fontSize: 13, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, marginBottom: 16 },
   metGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
   metField: { width: '47%' as any, flexGrow: 1, gap: 4 },
-  metLabel: { fontSize: 12, fontWeight: '600', color: COLORS.textMuted },
-  metInput: { backgroundColor: COLORS.background, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, padding: 10, color: COLORS.textMain, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  metLabel: { fontSize: 12, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted },
+  metInput: { backgroundColor: COLORS.background, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, padding: 10, color: COLORS.textMain, fontSize: 16, fontFamily: 'Poppins_700Bold', textAlign: 'center' },
   deleteOv: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: 32 },
   deleteCard: { backgroundColor: COLORS.white, borderRadius: 20, padding: 28, alignItems: 'center', width: '100%' },
   deleteIcon: { width: 56, height: 56, borderRadius: 16, backgroundColor: COLORS.errorLight, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  deleteTitle: { fontSize: 18, fontWeight: '700', color: COLORS.textMain, marginBottom: 8 },
-  deleteDesc: { fontSize: 14, color: COLORS.textMuted, textAlign: 'center', marginBottom: 24, lineHeight: 20 },
+  deleteTitle: { fontSize: 18, fontFamily: 'Poppins_700Bold', color: COLORS.textMain, marginBottom: 8 },
+  deleteDesc: { fontSize: 14, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, textAlign: 'center', marginBottom: 24, lineHeight: 20 },
   deleteActions: { flexDirection: 'row', gap: 12, width: '100%' },
-  cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: COLORS.background, alignItems: 'center' },
-  cancelBtnText: { fontSize: 15, fontWeight: '600', color: COLORS.textMuted },
-  deleteBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: COLORS.error, alignItems: 'center' },
-  deleteBtnText: { fontSize: 15, fontWeight: '700', color: COLORS.white },
+  cancelDeleteBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: COLORS.background, alignItems: 'center' },
+  cancelDeleteBtnText: { fontSize: 15, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted },
+  deleteConfirmBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: COLORS.error, alignItems: 'center' },
+  deleteConfirmBtnText: { fontSize: 15, fontFamily: 'Poppins_700Bold', color: COLORS.white },
 });
