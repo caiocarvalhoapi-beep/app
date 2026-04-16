@@ -1,69 +1,72 @@
-# KREATOR v2.1 - PRD
-
-## Visão Geral
-KREATOR é um ecossistema IA para Personal Trainers. Diretor de Criação que organiza a voz do PT em roteiros de alta conversão.
+# KREATOR v3.0 - PRD
 
 ## Stack
-- Frontend: React Native (Expo SDK 54) + expo-router + Poppins font
+- Frontend: React Native (Expo SDK 54) + expo-router + Poppins
 - Backend: FastAPI + MongoDB
 - IA: GPT 5.2 via Emergent LLM Key
 - Auth: JWT + bcrypt
 
-## Design v2.1
-- Paleta: Branco (#FFFFFF) + Verde (#10B981), Fundo: #F5F7FA
-- Tipografia: Poppins (Regular, Medium, SemiBold, Bold)
-- Cards: border-radius 16px, sombras suaves, borda 1px #E5E7EB
-- Sidebar Drawer: navegação lateral com expand/collapse e swipe
+## Funcionalidades Completas
 
-## Sistema de Monetização
-
-### Plano FREE
-- 5 roteiros/mês (contador visível no dashboard)
-- 3 pilares apenas: Técnico, Tutorial, Motivacional
-- Sem toggle de venda
-- Sem inspirações IA no pilar
-- Calendário básico
-
-### Plano TRIAL (7 dias)
-- Novos usuários recebem 7 dias grátis de PRO
-- Badge "TRIAL · Xd" visível na Home
-- Após expirar, cai para FREE automaticamente
-
-### Plano PRO (R$ 29,90/mês)
-- Roteiros ilimitados
-- 7 pilares completos
-- 3 inspirações IA por pilar
-- Toggle de venda ON/OFF
-- Sugestão de melhor horário
-- Check-in de métricas
-- Calendário inteligente completo
-
-### UI de Monetização
-- Contador "X/5 roteiros restantes" no dashboard (free)
-- PaywallModal com comparação Free vs PRO
-- Botão upgrade no Perfil → Meu Plano
-- Modal elegante ao tentar feature PRO como free
-- Alerta semana 4 quando toggle de venda está OFF
-
-## Funcionalidades Implementadas
-- Auth: Login/Registro JWT com trial automático
-- Dashboard: Stats, toggle venda, ações rápidas, ciclo semanal (1-4), plan counter
+### Core
+- Auth JWT com trial automático (7 dias)
+- Dashboard com stats, toggle venda, ciclo semanal, notificações, trending
 - 7 Pilares IA com inspirações e anti-repetição
 - Tela do Pilar separada com inspirações + roteiros filtrados
-- Date picker ao mudar status (gravado → calendário)
-- Check-in de métricas ao publicar
-- Delete com modal de confirmação
-- Calendário com bolinhas coloridas, fins de semana, datas festivas
-- Sidebar Drawer com expand/collapse, swipe, estado persistente
+- Sidebar Drawer com expand/collapse e swipe
 - Tipografia Poppins
 
-## API Endpoints
-- Auth: /api/auth/register, /api/auth/login, /api/auth/logout, /api/auth/me
-- Profile: /api/profile, /api/profile/sales-toggle
-- Plan: /api/plan, /api/plan/upgrade, /api/plan/start-trial
-- Inspirations: /api/inspirations/{pillar}
-- Scripts: /api/scripts/generate, /api/scripts, /api/scripts/:id, /api/scripts/:id/status, /api/scripts/:id/schedule, /api/scripts/:id/checklist
-- Calendar: /api/calendar, /api/calendar/day-counts, /api/calendar/:id
-- Metrics: /api/metrics, /api/metrics/summary
-- Dashboard: /api/dashboard
-- Best Time: /api/best-time
+### Monetização (Free/PRO)
+- Free: 5 roteiros/mês, 3 pilares, sem venda
+- Trial: 7 dias PRO automático
+- PRO: Ilimitado, 7 pilares, todas features
+- PaywallModal com comparação Free vs PRO
+- Contador de roteiros no dashboard
+
+### Features PRO
+- **Batch Mode**: Gera 5 roteiros da semana baseado no ciclo, auto-agenda
+- **Teleprompter**: Tela escura full-screen com auto-scroll (3 velocidades)
+- **Streak/Badges**: Contador de dias consecutivos (🔥7, ⚡14, 🏆30, 💎60, 👑90)
+- **Banco de Hooks**: 12 ganchos testados com filtro por pilar e métrica
+- **Relatório Mensal**: Total roteiros, publicados, taxa execução, pilares, engajamento
+
+### Calendário Inteligente
+- Vista mensal com bolinhas coloridas por status
+- Fins de semana verdes, datas festivas com ícones
+- Bloqueio de dias passados, alerta 3+ itens
+
+### Roteiro Individual
+- Status → Calendário integrado (date picker ao marcar Gravado)
+- Sugestão de melhor horário
+- Checklist de gravação com animação "Pronto para gravar!"
+- Copiar roteiro, Teleprompter, Gerar Novo
+- Delete com modal de confirmação
+- Check-in de métricas ao publicar
+
+### Notificações
+- Datas festivas (5-14 dias antes)
+- Fins de semana sem conteúdo (toda quinta)
+- Roteiros parados 3+ dias
+- Lembretes de publicação
+
+### Trending
+- 10 tópicos fitness curados
+- 3 aleatórios por chamada
+- Exclusivo PRO
+
+## API Endpoints (37 total)
+- Auth: register, login, logout, me
+- Profile: update, sales-toggle
+- Plan: get, upgrade, start-trial
+- Inspirations: get by pillar
+- Scripts: generate, list, get, status, schedule, checklist, delete
+- Calendar: create, list, day-counts, update, delete
+- Metrics: create, summary
+- Dashboard: get
+- Best Time: get
+- Notifications: get, push-token
+- Trending: get
+- Batch: generate
+- Streak: get
+- Hooks: get (with filters)
+- Report: monthly
