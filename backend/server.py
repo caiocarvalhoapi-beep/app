@@ -116,6 +116,41 @@ class ScheduleInput(BaseModel):
     date: str
     time: str
 
+# ===== PLAN CONSTANTS =====
+FREE_MONTHLY_SCRIPTS = 5
+FREE_PILLARS = ["tecnico", "tutorial", "motivacional"]
+TRIAL_DAYS = 7
+
+def get_month_key():
+    return datetime.now(timezone.utc).strftime("%Y-%m")
+
+async def get_user_plan(user: dict) -> dict:
+    plan = user.get("plan", "free")
+    trial_start = user.get("trial_start")
+    # Check if trial expired
+    if plan == "trial" and trial_start:
+        if isinstance(trial_start, str):
+            trial_start = datetime.fromisoformat(trial_start.replace("Z", "+00:00"))
+        if datetime.now(timezone.utc) > trial_start + timedelta(days=TRIAL_DAYS):
+            await db.users.update_one({"_id": ObjectId(user["_id"])}, {"$set": {"plan": "free"}})
+            plan = "free"
+    # Count scripts this month
+    month_key = get_month_key()
+    month_scripts = await db.scripts.count_documents({"user_id": user["_id"], "created_at": {"$regex": f"^{month_key}"}})
+    is_pro = plan in ("pro", "trial")
+    remaining = FREE_MONTHLY_SCRIPTS - month_scripts if not is_pro else -1
+    trial_days_left = 0
+    if plan == "trial" and trial_start:
+        if isinstance(trial_start, str):
+            trial_start = datetime.fromisoformat(trial_start.replace("Z", "+00:00"))
+        trial_days_left = max(0, TRIAL_DAYS - (datetime.now(timezone.utc) - trial_start).days)
+    return {
+        "plan": plan, "is_pro": is_pro, "month_scripts": month_scripts,
+        "remaining": remaining, "limit": FREE_MONTHLY_SCRIPTS,
+        "trial_days_left": trial_days_left,
+        "allowed_pillars": None if is_pro else FREE_PILLARS,
+    }
+
 # ===== AUTH =====
 @api_router.post("/auth/register")
 async def register(input: RegisterInput, response: Response):
@@ -124,17 +159,19 @@ async def register(input: RegisterInput, response: Response):
     if existing:
         raise HTTPException(status_code=400, detail="Email já cadastrado")
     hashed = hash_password(input.password)
+    now = datetime.now(timezone.utc)
     user_doc = {
         "email": email, "password_hash": hashed, "name": input.name,
         "role": "user", "specialty": "", "monthly_goal": "",
         "instagram_handle": "", "sales_mode": False,
-        "used_topics": [], "created_at": datetime.now(timezone.utc)
+        "plan": "trial", "trial_start": now.isoformat(),
+        "used_topics": [], "created_at": now
     }
     result = await db.users.insert_one(user_doc)
     user_id = str(result.inserted_id)
     access_token = create_access_token(user_id, email)
     response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=86400, path="/")
-    return {"id": user_id, "email": email, "name": input.name, "role": "user", "token": access_token}
+    return {"id": user_id, "email": email, "name": input.name, "role": "user", "token": access_token, "plan": "trial"}
 
 @api_router.post("/auth/login")
 async def login(input: LoginInput, response: Response):
@@ -151,12 +188,15 @@ async def login(input: LoginInput, response: Response):
         "id": user_id, "email": email, "name": user.get("name", ""),
         "role": user.get("role", "user"), "token": access_token,
         "specialty": user.get("specialty", ""), "monthly_goal": user.get("monthly_goal", ""),
-        "instagram_handle": user.get("instagram_handle", ""), "sales_mode": user.get("sales_mode", False)
+        "instagram_handle": user.get("instagram_handle", ""), "sales_mode": user.get("sales_mode", False),
+        "plan": user.get("plan", "free"),
     }
 
 @api_router.get("/auth/me")
 async def get_me(request: Request):
-    return await get_current_user(request)
+    user = await get_current_user(request)
+    plan_info = await get_user_plan(user)
+    return {**user, **plan_info}
 
 @api_router.post("/auth/logout")
 async def logout(response: Response):
@@ -178,9 +218,36 @@ async def update_profile(input: ProfileUpdate, request: Request):
 @api_router.put("/profile/sales-toggle")
 async def toggle_sales_mode(request: Request):
     user = await get_current_user(request)
+    plan_info = await get_user_plan(user)
+    if not plan_info["is_pro"]:
+        raise HTTPException(status_code=403, detail="Toggle de venda é exclusivo do plano PRO")
     current = user.get("sales_mode", False)
     await db.users.update_one({"_id": ObjectId(user["_id"])}, {"$set": {"sales_mode": not current}})
     return {"sales_mode": not current}
+
+# ===== PLAN MANAGEMENT =====
+@api_router.get("/plan")
+async def get_plan(request: Request):
+    user = await get_current_user(request)
+    return await get_user_plan(user)
+
+@api_router.post("/plan/upgrade")
+async def upgrade_plan(request: Request):
+    user = await get_current_user(request)
+    # In production, this would integrate with Stripe/RevenueCat
+    await db.users.update_one({"_id": ObjectId(user["_id"])}, {"$set": {"plan": "pro"}})
+    return {"plan": "pro", "message": "Upgrade realizado com sucesso!"}
+
+@api_router.post("/plan/start-trial")
+async def start_trial(request: Request):
+    user = await get_current_user(request)
+    if user.get("plan") == "pro":
+        raise HTTPException(status_code=400, detail="Você já é PRO")
+    if user.get("trial_start"):
+        raise HTTPException(status_code=400, detail="Trial já utilizado")
+    now = datetime.now(timezone.utc)
+    await db.users.update_one({"_id": ObjectId(user["_id"])}, {"$set": {"plan": "trial", "trial_start": now.isoformat()}})
+    return {"plan": "trial", "trial_days_left": TRIAL_DAYS}
 
 # ===== INSPIRATIONS (Anti-repetition) =====
 INSPIRATION_POOL = {
@@ -305,7 +372,16 @@ PILLAR_NAMES = {
 @api_router.post("/scripts/generate")
 async def generate_script(input: ScriptGenerateInput, request: Request):
     user = await get_current_user(request)
+    plan_info = await get_user_plan(user)
     pillar_key = input.pillar.lower().replace("/", "_").replace(" ", "_")
+    # Check plan limits
+    if not plan_info["is_pro"]:
+        if plan_info["remaining"] <= 0:
+            raise HTTPException(status_code=403, detail=f"Limite de {FREE_MONTHLY_SCRIPTS} roteiros/mês atingido. Faça upgrade para PRO!")
+        if pillar_key not in FREE_PILLARS:
+            raise HTTPException(status_code=403, detail="Este pilar é exclusivo do plano PRO")
+        if input.sales_mode:
+            raise HTTPException(status_code=403, detail="Toggle de venda é exclusivo do plano PRO")
     system_prompt = PILLAR_PROMPTS.get(pillar_key, PILLAR_PROMPTS["tecnico"])
     sales_instruction = ""
     if input.sales_mode:
@@ -551,7 +627,8 @@ async def get_dashboard(request: Request):
         "total_scripts": total_scripts, "published": published, "recorded": recorded,
         "today_items": today_items, "recent_scripts": recent_scripts,
         "sales_mode": user.get("sales_mode", False), "current_week": current_week,
-        "week_label": week_labels.get(current_week, ""), "user_name": user.get("name", "")
+        "week_label": week_labels.get(current_week, ""), "user_name": user.get("name", ""),
+        "plan": (await get_user_plan(user)),
     }
 
 # ===== BEST TIME =====

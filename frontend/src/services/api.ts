@@ -50,4 +50,7 @@ export const api = {
   getMetricsSummary: (token: string) => apiRequest('/metrics/summary', { token }),
   createMetric: (data: any, token: string) => apiRequest('/metrics', { method: 'POST', body: data, token }),
   getBestTime: (token: string, date?: string) => apiRequest(`/best-time${date ? `?date=${date}` : ''}`, { token }),
+  getPlan: (token: string) => apiRequest('/plan', { token }),
+  upgradePlan: (token: string) => apiRequest('/plan/upgrade', { method: 'POST', token }),
+  startTrial: (token: string) => apiRequest('/plan/start-trial', { method: 'POST', token }),
 };

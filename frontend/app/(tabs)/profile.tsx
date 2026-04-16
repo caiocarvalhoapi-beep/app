@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/context/AuthContext';
 import { api } from '../../src/services/api';
 import { COLORS } from '../../src/constants/theme';
+import PaywallModal from '../../src/components/PaywallModal';
 
 export default function ProfileScreen() {
   const { user, logout, updateUser } = useAuth();
@@ -16,6 +17,15 @@ export default function ProfileScreen() {
   const [goal, setGoal] = useState(user?.monthly_goal || '');
   const [ig, setIg] = useState(user?.instagram_handle || '');
   const [saving, setSaving] = useState(false);
+  const [planInfo, setPlanInfo] = useState<any>(null);
+  const [showPaywall, setShowPaywall] = useState(false);
+
+  useEffect(() => { loadPlan(); }, []);
+
+  const loadPlan = async () => {
+    if (!user?.token) return;
+    try { setPlanInfo(await api.getPlan(user.token)); } catch {}
+  };
 
   const save = async () => {
     if (!user?.token) return; setSaving(true);
@@ -24,6 +34,12 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = () => Alert.alert('Sair', 'Deseja realmente sair?', [{ text: 'Cancelar', style: 'cancel' }, { text: 'Sair', style: 'destructive', onPress: async () => { await logout(); router.replace('/'); } }]);
+
+  const handleUpgrade = async () => {
+    if (!user?.token) return;
+    try { await api.upgradePlan(user.token); setPlanInfo({ ...planInfo, plan: 'pro', is_pro: true }); setShowPaywall(false); Alert.alert('Sucesso!', 'Upgrade para PRO realizado!'); }
+    catch (e: any) { Alert.alert('Erro', e.message); }
+  };
 
   const weeks = [
     { w: 1, label: 'Autoridade + Conexão', pillars: 'Técnico + Engraçado', desc: 'Atrair e identificar público' },
@@ -50,6 +66,32 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </View>)}
 
+        <Text style={s.section}>Meu Plano</Text>
+        <View style={s.planSection}>
+          <View style={s.planHeader}>
+            <View style={[s.planBadge, planInfo?.is_pro && s.planBadgePro]}>
+              <Ionicons name={planInfo?.is_pro ? 'flash' : 'person'} size={16} color={planInfo?.is_pro ? COLORS.white : COLORS.textMuted} />
+              <Text style={[s.planBadgeText, planInfo?.is_pro && { color: COLORS.white }]}>{planInfo?.plan === 'trial' ? 'TRIAL' : planInfo?.is_pro ? 'PRO' : 'FREE'}</Text>
+            </View>
+            {planInfo?.plan === 'trial' && <Text style={s.trialDays}>{planInfo.trial_days_left} dias restantes</Text>}
+          </View>
+          {!planInfo?.is_pro && (
+            <View style={s.planLimits}>
+              <Text style={s.planLimitText}>Roteiros: {planInfo?.month_scripts || 0}/{planInfo?.limit || 5} este mês</Text>
+              <Text style={s.planLimitText}>Pilares: Técnico, Tutorial, Motivacional</Text>
+              <Text style={s.planLimitText}>Sem toggle de venda</Text>
+            </View>
+          )}
+          {!planInfo?.is_pro && (
+            <TouchableOpacity testID="profile-upgrade" style={s.upgradeBtn} onPress={() => setShowPaywall(true)}>
+              <Ionicons name="flash" size={16} color={COLORS.white} /><Text style={s.upgradeBtnText}>Fazer Upgrade PRO — R$ 29,90/mês</Text>
+            </TouchableOpacity>
+          )}
+          {planInfo?.is_pro && planInfo?.plan !== 'trial' && (
+            <View style={s.proActive}><Ionicons name="checkmark-circle" size={16} color={COLORS.primary} /><Text style={s.proActiveText}>Acesso completo ativo</Text></View>
+          )}
+        </View>
+
         <Text style={s.section}>Ciclo de Vendas</Text>
         <View style={s.funnelCard}>{weeks.map(w => (
           <View key={w.w} style={s.weekRow}>
@@ -71,8 +113,9 @@ export default function ProfileScreen() {
         <TouchableOpacity testID="logout-btn" style={s.logoutBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={18} color={COLORS.error} /><Text style={s.logoutText}>Sair da Conta</Text>
         </TouchableOpacity>
-        <Text style={s.version}>KREATOR v2.0 · Powered by IA</Text>
+        <Text style={s.version}>KREATOR v2.1 · Powered by IA</Text>
       </ScrollView>
+      <PaywallModal visible={showPaywall} onClose={() => setShowPaywall(false)} onUpgrade={handleUpgrade} feature="Desbloqueie todos os recursos PRO" />
     </SafeAreaView>
   );
 }
@@ -106,4 +149,16 @@ const s = StyleSheet.create({
   logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: COLORS.white, borderRadius: 14, borderWidth: 1, borderColor: COLORS.errorLight, padding: 16, marginBottom: 16 },
   logoutText: { fontSize: 14, fontWeight: '600', color: COLORS.error },
   version: { textAlign: 'center', fontSize: 12, color: COLORS.textLight, marginTop: 8 },
+  planSection: { backgroundColor: COLORS.white, borderRadius: 16, padding: 16, marginBottom: 24, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8, elevation: 2 },
+  planHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  planBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.background, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border },
+  planBadgePro: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  planBadgeText: { fontSize: 12, fontWeight: '800', color: COLORS.textMuted, letterSpacing: 1 },
+  trialDays: { fontSize: 12, fontWeight: '600', color: '#92400E', backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  planLimits: { gap: 4, marginBottom: 14 },
+  planLimitText: { fontSize: 13, color: COLORS.textMuted },
+  upgradeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.primary, borderRadius: 12, paddingVertical: 14 },
+  upgradeBtnText: { fontSize: 14, fontWeight: '700', color: COLORS.white },
+  proActive: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  proActiveText: { fontSize: 14, fontWeight: '600', color: COLORS.primary },
 });
