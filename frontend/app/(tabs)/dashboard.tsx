@@ -1,11 +1,11 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Switch, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Switch, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/context/AuthContext';
 import { api } from '../../src/services/api';
-import { COLORS, STATUS_COLORS, STATUS_LABELS } from '../../src/constants/theme';
+import { COLORS, STATUS_COLORS, STATUS_LABELS, PILLARS } from '../../src/constants/theme';
 import PaywallModal from '../../src/components/PaywallModal';
 
 export default function DashboardScreen() {
@@ -17,10 +17,22 @@ export default function DashboardScreen() {
   const [toggling, setToggling] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
   const [paywallFeature, setPaywallFeature] = useState('');
+  const [notifs, setNotifs] = useState<any[]>([]);
+  const [showNotifs, setShowNotifs] = useState(false);
+  const [trending, setTrending] = useState<any[]>([]);
 
   const loadDashboard = async () => {
     if (!user?.token) return;
-    try { setData(await api.getDashboard(user.token)); } catch (e) { console.error(e); }
+    try {
+      const [dash, notifsRes] = await Promise.all([
+        api.getDashboard(user.token),
+        api.getNotifications(user.token),
+      ]);
+      setData(dash);
+      setNotifs(notifsRes.notifications || []);
+      // Load trending for PRO
+      try { const t = await api.getTrending(user.token); setTrending(t.trending || []); } catch { setTrending([]); }
+    } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }
   };
 
@@ -68,7 +80,13 @@ export default function DashboardScreen() {
       <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadDashboard(); }} tintColor={COLORS.primary} />} contentContainerStyle={s.scroll}>
         <View style={s.header}>
           <View><Text style={s.greeting}>Olá,</Text><Text style={s.userName}>{data?.user_name || 'PT'}</Text></View>
-          <View style={s.logoSmall}><Ionicons name="flash" size={20} color={COLORS.white} /></View>
+          <View style={s.headerRight}>
+            <TouchableOpacity testID="notif-bell" style={s.bellBtn} onPress={() => setShowNotifs(true)}>
+              <Ionicons name="notifications-outline" size={22} color={COLORS.textMain} />
+              {notifs.length > 0 && <View style={s.bellBadge}><Text style={s.bellBadgeText}>{notifs.length}</Text></View>}
+            </TouchableOpacity>
+            <View style={s.logoSmall}><Ionicons name="flash" size={20} color={COLORS.white} /></View>
+          </View>
         </View>
 
         <View style={s.weekCard}>
@@ -137,6 +155,40 @@ export default function DashboardScreen() {
           ))}
         </View>
 
+        {/* TRENDING SECTION (PRO) */}
+        {isPro && trending.length > 0 && (<>
+          <View style={s.trendHeader}>
+            <Text style={s.section}>🔥 Em Alta</Text>
+            <View style={s.proPill}><Text style={s.proPillText}>PRO</Text></View>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.trendScroll}>
+            {trending.map((t: any, i: number) => {
+              const pillar = PILLARS.find(p => p.key === t.pillar);
+              return (
+                <TouchableOpacity testID={`trend-${i}`} key={i} style={s.trendCard} onPress={() => router.push({ pathname: '/pillar-detail', params: { key: t.pillar } })}>
+                  <View style={s.trendTop}>
+                    <Text style={{ fontSize: 18 }}>{pillar?.emoji || '🔥'}</Text>
+                    <View style={[s.trendPillarBadge, { backgroundColor: (pillar?.bgColor || COLORS.primaryLight) }]}><Text style={[s.trendPillarText, { color: pillar?.color || COLORS.primary }]}>{pillar?.name || t.pillar}</Text></View>
+                  </View>
+                  <Text style={s.trendTitle}>{t.title}</Text>
+                  <Text style={s.trendDesc} numberOfLines={2}>{t.desc}</Text>
+                  <View style={s.trendTags}>{t.tags?.slice(0, 2).map((tag: string, ti: number) => <Text key={ti} style={s.trendTag}>#{tag}</Text>)}</View>
+                  <View style={s.trendAction}><Ionicons name="add-circle" size={14} color={COLORS.primary} /><Text style={s.trendActionText}>Criar roteiro</Text></View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </>)}
+
+        {/* Trending Teaser for FREE */}
+        {!isPro && (
+          <TouchableOpacity testID="trend-teaser" style={s.trendTeaser} onPress={() => { setPaywallFeature('Veja conteúdos em alta no nicho fitness'); setShowPaywall(true); }}>
+            <Ionicons name="flame" size={20} color={COLORS.calendarRecorded} />
+            <View style={{ flex: 1 }}><Text style={s.trendTeaserTitle}>🔥 Em Alta — Exclusivo PRO</Text><Text style={s.trendTeaserDesc}>Descubra tendências do nicho fitness</Text></View>
+            <Ionicons name="lock-closed" size={16} color={COLORS.textLight} />
+          </TouchableOpacity>
+        )}
+
         <Text style={s.section}>Recentes</Text>
         {(!data?.recent_scripts?.length) ? (
           <View style={s.emptyCard}><Ionicons name="sparkles-outline" size={28} color={COLORS.textLight} /><Text style={s.emptyText}>Crie seu primeiro roteiro!</Text>
@@ -150,6 +202,39 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         ))}
       </ScrollView>
+      {/* NOTIFICATION MODAL */}
+      <Modal visible={showNotifs} animationType="slide" transparent>
+        <View style={s.notifsOv}><View style={s.notifsCard}>
+          <View style={s.notifsHeader}>
+            <Text style={s.notifsTitle}>Notificações</Text>
+            <TouchableOpacity testID="close-notifs" onPress={() => setShowNotifs(false)}><Ionicons name="close" size={24} color={COLORS.textMuted} /></TouchableOpacity>
+          </View>
+          {notifs.length === 0 ? (
+            <View style={s.notifsEmpty}><Ionicons name="checkmark-circle" size={32} color={COLORS.primary} /><Text style={s.notifsEmptyText}>Tudo em dia!</Text></View>
+          ) : (
+            <ScrollView style={{ maxHeight: 400 }}>
+              {notifs.map((n: any, i: number) => {
+                const colors: Record<string, string> = { high: COLORS.error, medium: COLORS.calendarRecorded, low: COLORS.calendarPlanned };
+                const icons: Record<string, string> = { festive: 'calendar', weekend: 'phone-portrait', reminder: 'videocam', publish: 'time' };
+                return (
+                  <View testID={`notif-${i}`} key={i} style={s.notifRow}>
+                    <View style={[s.notifIcon, { backgroundColor: (colors[n.priority] || COLORS.primary) + '15' }]}>
+                      <Ionicons name={(icons[n.type] || 'notifications') as any} size={18} color={colors[n.priority] || COLORS.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.notifTitle}>{n.title}</Text>
+                      <Text style={s.notifBody}>{n.body}</Text>
+                    </View>
+                    <View style={[s.notifPrio, { backgroundColor: (colors[n.priority] || COLORS.primary) + '15' }]}>
+                      <View style={[s.notifPrioDot, { backgroundColor: colors[n.priority] || COLORS.primary }]} />
+                    </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View></View>
+      </Modal>
       <PaywallModal visible={showPaywall} onClose={() => setShowPaywall(false)} onUpgrade={handleUpgrade} feature={paywallFeature} />
     </SafeAreaView>
   );
@@ -207,4 +292,37 @@ const s = StyleSheet.create({
   planBar: { height: 6, borderRadius: 3, backgroundColor: COLORS.primary },
   proUpgrade: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   proUpgradeText: { fontSize: 11, fontFamily: 'Poppins_700Bold', color: COLORS.white },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bellBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.border },
+  bellBadge: { position: 'absolute', top: -2, right: -2, backgroundColor: COLORS.error, borderRadius: 8, minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
+  bellBadgeText: { fontSize: 9, fontFamily: 'Poppins_700Bold', color: COLORS.white },
+  trendHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  proPill: { backgroundColor: COLORS.primary, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
+  proPillText: { fontSize: 9, fontFamily: 'Poppins_700Bold', color: COLORS.white, letterSpacing: 1 },
+  trendScroll: { marginBottom: 24 },
+  trendCard: { width: 220, backgroundColor: COLORS.white, borderRadius: 16, padding: 16, marginRight: 12, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 8, elevation: 2, borderWidth: 1, borderColor: COLORS.border },
+  trendTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  trendPillarBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  trendPillarText: { fontSize: 10, fontFamily: 'Poppins_600SemiBold' },
+  trendTitle: { fontSize: 14, fontFamily: 'Poppins_700Bold', color: COLORS.textMain, marginBottom: 4 },
+  trendDesc: { fontSize: 12, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, lineHeight: 16, marginBottom: 8 },
+  trendTags: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  trendTag: { fontSize: 10, fontFamily: 'Poppins_500Medium', color: COLORS.primary },
+  trendAction: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  trendActionText: { fontSize: 12, fontFamily: 'Poppins_600SemiBold', color: COLORS.primary },
+  trendTeaser: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.white, borderRadius: 14, padding: 14, marginBottom: 24, borderWidth: 1, borderColor: COLORS.border, borderStyle: 'dashed' as any },
+  trendTeaserTitle: { fontSize: 13, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMain },
+  trendTeaserDesc: { fontSize: 11, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, marginTop: 2 },
+  notifsOv: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  notifsCard: { backgroundColor: COLORS.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40 },
+  notifsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  notifsTitle: { fontSize: 20, fontFamily: 'Poppins_700Bold', color: COLORS.textMain },
+  notifsEmpty: { alignItems: 'center', paddingVertical: 32, gap: 8 },
+  notifsEmptyText: { fontSize: 14, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted },
+  notifRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.borderLight },
+  notifIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  notifTitle: { fontSize: 13, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMain },
+  notifBody: { fontSize: 12, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, marginTop: 2 },
+  notifPrio: { width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  notifPrioDot: { width: 8, height: 8, borderRadius: 4 },
 });

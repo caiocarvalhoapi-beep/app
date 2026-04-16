@@ -652,6 +652,111 @@ async def get_best_time(request: Request, date: Optional[str] = None):
     suggested = times[2] if len(times) > 2 else times[0]
     return {"suggested_time": suggested, "all_times": times, "weekday": weekday}
 
+# ===== NOTIFICATIONS =====
+FESTIVE_DATES_BACKEND = {
+    "01-01": "Ano Novo", "02-14": "Carnaval", "03-08": "Dia da Mulher",
+    "05-11": "Dia das Mães", "06-12": "Dia dos Namorados", "08-10": "Dia dos Pais",
+    "10-12": "Dia das Crianças", "11-29": "Black Friday", "12-25": "Natal",
+}
+
+@api_router.get("/notifications")
+async def get_notifications(request: Request):
+    user = await get_current_user(request)
+    notifs = []
+    now = datetime.now(timezone.utc)
+    today = now.strftime("%Y-%m-%d")
+
+    # 1. Festive dates coming (5-14 days ahead)
+    for delta in range(5, 15):
+        future = now + timedelta(days=delta)
+        key = future.strftime("%m-%d")
+        if key in FESTIVE_DATES_BACKEND:
+            notifs.append({
+                "type": "festive", "priority": "high",
+                "title": f"📅 {FESTIVE_DATES_BACKEND[key]} chegando!",
+                "body": f"Faltam {delta} dias. Crie conteúdo temático para aproveitar a data.",
+                "date": future.strftime("%Y-%m-%d"), "action": "create_script",
+            })
+
+    # 2. Weekend without content (check Thu for Sat/Sun)
+    if now.weekday() == 3:  # Thursday
+        sat = (now + timedelta(days=2)).strftime("%Y-%m-%d")
+        sun = (now + timedelta(days=3)).strftime("%Y-%m-%d")
+        sat_count = await db.calendar_items.count_documents({"user_id": user["_id"], "date": sat})
+        sun_count = await db.calendar_items.count_documents({"user_id": user["_id"], "date": sun})
+        if sat_count == 0:
+            notifs.append({"type": "weekend", "priority": "medium", "title": "📱 Sábado sem conteúdo!", "body": "Seus seguidores estão mais ativos no fim de semana. Agende algo!", "date": sat, "action": "open_calendar"})
+        if sun_count == 0:
+            notifs.append({"type": "weekend", "priority": "medium", "title": "📱 Domingo sem conteúdo!", "body": "Aproveite o engajamento alto do domingo.", "date": sun, "action": "open_calendar"})
+
+    # 3. Scripts planned for 3+ days (reminder to record)
+    stale = await db.scripts.find({"user_id": user["_id"], "status": "planejado"}).to_list(50)
+    for sc in stale:
+        created = sc.get("created_at", "")
+        if isinstance(created, str) and created:
+            try:
+                created_dt = datetime.fromisoformat(created.replace("Z", "+00:00"))
+                days_old = (now - created_dt).days
+                if days_old >= 3:
+                    notifs.append({
+                        "type": "reminder", "priority": "low",
+                        "title": "🎬 Roteiro esperando gravação",
+                        "body": f"'{sc.get('topic', 'Roteiro')}' está planejado há {days_old} dias.",
+                        "script_id": str(sc["_id"]), "action": "open_script",
+                    })
+            except (ValueError, TypeError):
+                pass
+
+    # 4. Publishing reminders (30min before scheduled)
+    upcoming = await db.calendar_items.find({"user_id": user["_id"], "date": today}).to_list(20)
+    for item in upcoming:
+        t = item.get("time", "")
+        if t and item.get("status") != "publicado":
+            notifs.append({
+                "type": "publish", "priority": "high",
+                "title": f"⏰ Hora de publicar: {item.get('title', '')}",
+                "body": f"Agendado para hoje às {t}",
+                "action": "open_calendar",
+            })
+
+    # Sort by priority
+    prio_order = {"high": 0, "medium": 1, "low": 2}
+    notifs.sort(key=lambda x: prio_order.get(x.get("priority", "low"), 2))
+    return {"notifications": notifs, "count": len(notifs)}
+
+@api_router.put("/notifications/push-token")
+async def save_push_token(request: Request):
+    user = await get_current_user(request)
+    body = await request.json()
+    token = body.get("push_token", "")
+    if token:
+        await db.users.update_one({"_id": ObjectId(user["_id"])}, {"$set": {"push_token": token}})
+    return {"saved": True}
+
+# ===== TRENDING =====
+TRENDING_TOPICS = [
+    {"title": "Treino 12-3-30 está viral", "desc": "A tendência do TikTok que conquistou as academias. Crie um roteiro técnico explicando a eficácia.", "pillar": "tecnico", "tags": ["viral", "tiktok", "cardio"]},
+    {"title": "Desafio 75 Hard em alta", "desc": "O desafio de disciplina que está bombando. Crie conteúdo motivacional sobre mentalidade.", "pillar": "motivacional", "tags": ["desafio", "disciplina", "mindset"]},
+    {"title": "Treino em casa pós-férias", "desc": "Muitos voltando à rotina. Tutorial de treino sem equipamento é ouro agora.", "pillar": "tutorial", "tags": ["casa", "bodyweight", "iniciante"]},
+    {"title": "Mitos sobre creatina", "desc": "Creatina segue sendo o suplemento mais pesquisado. Derrube mitos com ciência.", "pillar": "tecnico", "tags": ["suplemento", "creatina", "ciência"]},
+    {"title": "Antes e depois de 90 dias", "desc": "Transformações sempre engajam. Compartilhe resultados reais dos seus alunos.", "pillar": "prova_social", "tags": ["transformação", "resultados", "motivação"]},
+    {"title": "Erros no leg press", "desc": "Vídeos de correção de exercícios geram muitos salvamentos. Mostre certo vs errado.", "pillar": "correcao", "tags": ["correção", "pernas", "segurança"]},
+    {"title": "Receitas fit para Páscoa", "desc": "Conteúdo sazonal sempre performa. Combine fitness com alimentação temática.", "pillar": "engracado", "tags": ["receita", "sazonal", "humor"]},
+    {"title": "Treino para emagrecer rápido", "desc": "Sempre em alta no Google Trends. Crie conteúdo técnico desmistificando.", "pillar": "tecnico", "tags": ["emagrecimento", "cardio", "mitos"]},
+    {"title": "Yoga para quem treina pesado", "desc": "Flexibilidade e recuperação em alta. Tutorial de alongamento para hipertrofia.", "pillar": "tutorial", "tags": ["yoga", "flexibilidade", "recuperação"]},
+    {"title": "Black Friday fitness", "desc": "Época ideal para vender pacotes e consultorias com desconto.", "pillar": "venda", "tags": ["promoção", "vendas", "desconto"]},
+]
+
+@api_router.get("/trending")
+async def get_trending(request: Request):
+    user = await get_current_user(request)
+    plan_info = await get_user_plan(user)
+    if not plan_info["is_pro"]:
+        raise HTTPException(status_code=403, detail="Trending é exclusivo do plano PRO")
+    # Return 3 random trending topics, different each time
+    selected = random.sample(TRENDING_TOPICS, min(3, len(TRENDING_TOPICS)))
+    return {"trending": selected}
+
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')

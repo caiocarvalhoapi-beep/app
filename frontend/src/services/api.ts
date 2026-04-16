@@ -53,4 +53,7 @@ export const api = {
   getPlan: (token: string) => apiRequest('/plan', { token }),
   upgradePlan: (token: string) => apiRequest('/plan/upgrade', { method: 'POST', token }),
   startTrial: (token: string) => apiRequest('/plan/start-trial', { method: 'POST', token }),
+  getNotifications: (token: string) => apiRequest('/notifications', { token }),
+  savePushToken: (token: string, pushToken: string) => apiRequest('/notifications/push-token', { method: 'PUT', body: { push_token: pushToken }, token }),
+  getTrending: (token: string) => apiRequest('/trending', { token }),
 };
